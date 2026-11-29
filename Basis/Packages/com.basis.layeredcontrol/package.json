@@ -1,0 +1,11 @@
+{
+  "name": "com.basis.layeredcontrol",
+  "displayName": "Basis Layered Control",
+  "version": "0.0.1",
+  "description": "Layered property control for Basis: several writers (toggles, menus, conversions) set the same component property through priority-ordered layers with opacity and interpolation, and BasisLayeredControl applies only what changed. Depends only on the SDK and the framework, so any content system can share it instead of overwriting each other.",
+  "author": {
+    "name": "BasisVR",
+    "url": "https://github.com/BasisVR"
+  },
+  "license": "MIT"
+}
