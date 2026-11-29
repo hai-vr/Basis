@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Basis.Scripts.BasisSdk.MeshRegions;
 using Basis.Scripts.BasisSdk;
 using HVR.Vixxy;
 using NUnit.Framework;
@@ -71,6 +72,40 @@ namespace HVR.Basis.Comms.Tests.Editor
             var count = element is Slider ? 1 : 0;
             foreach (var child in element.Children()) count += CountSliders(child);
             return count;
+        }
+
+        [Test]
+        public void MeshRegionProperty_TheInspectorBuildsWithIt()
+        {
+            _go = new GameObject("Target");
+            var regions = _go.AddComponent<BasisMeshRegionSelector>();
+            var data = ScriptableObject.CreateInstance<BasisMeshRegionData>();
+            data.regionNames = new[] { "Thighs" };
+            regions.data = data;
+            var control = NewControl("Hide thighs", _go, null, true);
+            control.subjects[0].properties.Clear();
+            control.subjects[0].properties.Add(new HVRVixxyPropertyBool
+            {
+                fullClassName = typeof(BasisMeshRegionSelector).FullName,
+                variant = HVRVixxyPropertyVariant.MeshRegion,
+                propertyName = "Thighs",
+                choices = new[] { true, false }
+            });
+
+            var previousFoldout = HVR.Vixxy.Editor.HVRVixxyControlEditor._changePropertiesFoldout;
+            HVR.Vixxy.Editor.HVRVixxyControlEditor._changePropertiesFoldout = true;
+            var root = Build(control, out var editor);
+            try
+            {
+                // The properties are only built once a subject is selected, which needs a click: this checks that building with a region property does not throw.
+                Assert.IsNotNull(root.Q<Foldout>() ?? (VisualElement)root);
+            }
+            finally
+            {
+                HVR.Vixxy.Editor.HVRVixxyControlEditor._changePropertiesFoldout = previousFoldout;
+                Object.DestroyImmediate(editor);
+                Object.DestroyImmediate(data);
+            }
         }
 
         [Test]

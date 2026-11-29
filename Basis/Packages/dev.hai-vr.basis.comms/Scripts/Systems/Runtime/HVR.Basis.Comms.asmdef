@@ -11,7 +11,8 @@
         "Unity.Addressables",
         "Unity.ResourceManager",
         "BasisNetworkClient",
-        "Basis.LayeredControl"
+        "Basis.LayeredControl",
+        "Basis.MeshRegions"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

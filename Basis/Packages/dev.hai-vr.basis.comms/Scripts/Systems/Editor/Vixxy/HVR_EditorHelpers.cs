@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using Basis.Scripts.BasisSdk.MeshRegions;
 using Basis.Scripts.BasisSdk;
 using HVR.Basis.Comms;
 using UnityEditor;
@@ -118,7 +119,18 @@ namespace HVR.Vixxy.Editor
 
             var variant = (HVRVixxyPropertyVariant)propertySp.FindPropertyRelative(nameof(HVRVixxyPropertyBase.variant)).intValue;
             var propertyName = propertySp.FindPropertyRelative(nameof(HVRVixxyPropertyBase.propertyName)).stringValue;
-            if (variant == HVRVixxyPropertyVariant.BlendShape)
+            if (variant == HVRVixxyPropertyVariant.MeshRegion)
+            {
+                if (component is BasisMeshRegionSelector regions)
+                {
+                    var index = regions.IndexOfRegion(propertyName);
+                    if (index < 0) return false;
+                    regions.EnsureState();
+                    result = regions.regionVisible[index];
+                    return true;
+                }
+            }
+            else if (variant == HVRVixxyPropertyVariant.BlendShape)
             {
                 if (component is SkinnedMeshRenderer smr && smr.sharedMesh != null)
                 {

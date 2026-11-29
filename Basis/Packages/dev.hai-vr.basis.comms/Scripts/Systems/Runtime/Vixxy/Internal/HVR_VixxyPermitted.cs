@@ -1,3 +1,4 @@
+using Basis.Scripts.BasisSdk.MeshRegions;
 using Unity.Scripting.LifecycleManagement;
 using System;
 using System.Collections.Generic;
@@ -21,6 +22,8 @@ namespace HVR.Vixxy
             typeof(GameObject),
             typeof(ParticleSystem),
             typeof(Cloth),
+            // Named regions of a mesh that can be hidden (Vixxy variant MeshRegion)
+            typeof(BasisMeshRegionSelector),
             // Authored motion
             typeof(BasisAuthoredMotion),
             // Renderers

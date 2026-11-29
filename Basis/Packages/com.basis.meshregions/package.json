@@ -1,0 +1,11 @@
+{
+  "name": "com.basis.meshregions",
+  "displayName": "Basis Mesh Regions",
+  "version": "0.0.1",
+  "description": "Hides named regions of a mesh at run time without animators: drives the SDK's BasisMeshRegionSelector components by rewriting the mesh's own GPU index buffer with a compute shader (every Mesh LOD level, any number of regions, a private mesh copy only when two wearers share the mesh). Depends only on the SDK.",
+  "author": {
+    "name": "BasisVR",
+    "url": "https://github.com/BasisVR"
+  },
+  "license": "MIT"
+}

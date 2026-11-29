@@ -231,6 +231,12 @@
         "com.unity.ugui": "2.7.0"
       }
     },
+    "com.basis.meshregions": {
+      "version": "file:com.basis.meshregions",
+      "depth": 0,
+      "source": "embedded",
+      "dependencies": {}
+    },
     "com.basis.openlipsync": {
       "version": "file:com.basis.openlipsync",
       "depth": 0,

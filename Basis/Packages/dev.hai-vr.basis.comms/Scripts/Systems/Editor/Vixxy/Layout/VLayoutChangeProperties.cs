@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Text.RegularExpressions;
+using Basis.Scripts.BasisSdk.MeshRegions;
 using HVR.Basis.Comms;
 using UnityEditor;
 using UnityEditor.UIElements;
@@ -25,6 +26,7 @@ namespace HVR.Vixxy.Editor
         private int _selectedSubject = -1;
         private readonly Dictionary<Type, int> _typeToWhichOpened = new();
         private int _numberOfMaterialSlots; // Of the renderer of the first target
+        private string[] _regionNames; // Of the BasisMeshRegionSelector of the first target, if it has one
         private string _search;
 
         internal VLayoutChangeProperties(HVRVixxyControlEditor editor)
@@ -183,6 +185,7 @@ namespace HVR.Vixxy.Editor
                     _numberOfMaterialSlots = 0;
                 }
 
+                _regionNames = targetObject.TryGetComponent<BasisMeshRegionSelector>(out var meshRegions) && meshRegions.data != null ? meshRegions.data.regionNames : null;
 
                 var propertiesSp = subjectSp.FindPropertyRelative(nameof(HVRVixxySubject.properties));
                 foreach (var type in types)
@@ -255,11 +258,16 @@ namespace HVR.Vixxy.Editor
 
             var variantSp = propertySp.FindPropertyRelative(nameof(HVRVixxyPropertyBase.variant));
             var isBlendShape = variantSp.intValue == (int)HVRVixxyPropertyVariant.BlendShape;
+            var isMeshRegion = variantSp.intValue == (int)HVRVixxyPropertyVariant.MeshRegion;
             if (inheritsFromVixxyProperty)
             {
                 if (isBlendShape)
                 {
                     row.Add(VUI.Bold("Blendshape", 100));
+                }
+                else if (isMeshRegion)
+                {
+                    row.Add(VUI.Bold("Mesh region", 100));
                 }
                 else
                 {
@@ -277,7 +285,7 @@ namespace HVR.Vixxy.Editor
                 row.Add(VUI.Bold($"CAUTION: Not a HVRVixxyPropertyBase, type is {managedReferenceValueType.FullName}"));
             }
 
-            if (!isBlendShape)
+            if (!isBlendShape && !isMeshRegion)
             {
                 var variantField = VUI.Bare(variantSp);
                 variantField.SetEnabled(false);
@@ -514,6 +522,7 @@ namespace HVR.Vixxy.Editor
             var tabs = new List<(string label, int id)> { (HVRVixxyLocalizationPhrase.JustPropertiesLabel, 0) };
             if (isRenderer) tabs.Add((HVRVixxyLocalizationPhrase.MaterialLabel, 1));
             if (isSkinnedMeshRenderer) tabs.Add((HVRVixxyLocalizationPhrase.BlendshapesLabel, 2));
+            if (targetedType == typeof(BasisMeshRegionSelector)) tabs.Add((HVRVixxyLocalizationPhrase.MeshRegionsLabel, 3));
 
             var content = new VisualElement();
             var tabRow = VUI.Row();
@@ -651,6 +660,30 @@ namespace HVR.Vixxy.Editor
                     row.Add(nameField);
                     var name = blendshape;
                     row.Add(VUI.Btn(HVRVixxyLocalizationPhrase.AddLabel, () => AddProperty(subjectPath, NewBlendshape(name)), 60));
+                    results.Add(row);
+                }
+            }
+
+            if (which == 3 && targetedType == typeof(BasisMeshRegionSelector))
+            {
+                HVRVixxyPropertyBool NewRegion(string regionName) => new HVRVixxyPropertyBool
+                {
+                    fullClassName = targetedType.FullName,
+                    variant = HVRVixxyPropertyVariant.MeshRegion,
+                    propertyName = regionName,
+                };
+                // The name can be typed in afterwards (the name field of the property stays editable), even when no data is assigned yet.
+                results.Add(VUI.Btn($"+ {HVRVixxyLocalizationPhrase.AddArbitraryRegionLabel}", () => AddProperty(subjectPath, NewRegion(""))));
+                foreach (var regionName in _regionNames ?? System.Array.Empty<string>())
+                {
+                    if (hasSearch && !IsSearchMatch(regionName)) continue;
+
+                    var name = regionName;
+                    var row = VUI.Row();
+                    var nameField = new TextField { value = name, isReadOnly = true };
+                    nameField.style.flexGrow = 1;
+                    row.Add(nameField);
+                    row.Add(VUI.Btn(HVRVixxyLocalizationPhrase.AddLabel, () => AddProperty(subjectPath, NewRegion(name)), 60));
                     results.Add(row);
                 }
             }

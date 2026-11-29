@@ -4,6 +4,11 @@ Changelog
 ## 2026-11-21
 
 New additions:
+- Add Basis Mesh Regions: named regions of a renderer's mesh that Vixxy can hide and show at run time, in every Mesh LOD level.
+  - New component BasisMeshRegionSelector (with its baked BasisMeshRegionData asset), new Vixxy property variant MeshRegion (a bool: true is shown), new "Regions" tab in the property editor.
+  - A compute shader rewrites the mesh's own GPU index buffer once per frame, only when a region changed: triangles of a hidden region get the indices (0,0,0). Vertices, bones and blend shapes are not touched.
+  - A mesh that only one component uses is changed in place; when a second component uses the same mesh, each works on its own copy and the shared mesh is put back.
+  - Needs compute shaders (not available on WebGL). Any number of regions per mesh. The data is validated against the mesh before anything is written.
 - Add material swaps in Vixxy: a Material property named m_Materials.Array.data[N] replaces the material of slot N of a renderer.
 - Add HVR Component Condition component (ported from Haï~'s 2025-08-30 work).
   - A Component Condition can momentarily override the value of the Vixxy controls on its GameObject, based on whether any or all of some components are enabled or disabled.

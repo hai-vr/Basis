@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using Basis.Scripts.BasisSdk.MeshRegions;
 using HVR.Vixxy;
 using HVR.Vixxy.Editor;
 using UnityEditor;
@@ -157,6 +158,7 @@ namespace HVR.Basis.Comms.Editor
                                 {
                                     HVRVixxyPropertyVariant.BlendShape => "Blend shape",
                                     HVRVixxyPropertyVariant.MaterialProperty => "Material property",
+                                    HVRVixxyPropertyVariant.MeshRegion => "Mesh region (shown)",
                                     _ => $"{shortClass} property",
                                 },
                             });
@@ -230,6 +232,16 @@ namespace HVR.Basis.Comms.Editor
                 var component = go.GetComponent(type);
                 if (component == null && property.variant == HVRVixxyPropertyVariant.MaterialProperty) component = go.GetComponent<Renderer>();
                 if (component == null) return "";
+
+                if (property.variant == HVRVixxyPropertyVariant.MeshRegion)
+                {
+                    if (component is BasisMeshRegionSelector regions)
+                    {
+                        var index = regions.IndexOfRegion(property.propertyName);
+                        if (index >= 0 && regions.regionVisible != null && index < regions.regionVisible.Length) return Format(regions.regionVisible[index]);
+                    }
+                    return "";
+                }
 
                 if (property.variant == HVRVixxyPropertyVariant.BlendShape)
                 {

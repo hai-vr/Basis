@@ -21,6 +21,8 @@
         internal const string JustPropertiesLabel = "Properties";
         internal const string MaterialLabel = "Material";
         internal const string MaterialSlotsLabel = "Material Slots";
+        internal const string MeshRegionsLabel = "Regions";
+        internal const string AddArbitraryRegionLabel = "Add region by name";
         internal const string MsgAvatarReadyNotApplied = "AvatarReady was not applied on the avatar of this component while we were listening.\nThis may be because this is a test scene and not a loaded avatar. If this isn't the case, this is a proper error.";
         internal const string MsgCannotEditInPlayMode = "Editing this component during Play Mode can lead to different visual and scene results than editing the component in Edit Mode.";
         internal const string MsgEverthingInContext = "All valid objects within the context of this control's orchestrator that contains these properties will be affected.";

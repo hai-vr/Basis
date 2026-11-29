@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Basis.Scripts.BasisSdk.MeshRegions;
 using HVR.Basis.Comms;
 using Basis.Scripts.LayeredControl;
 using HVR.Vixxy;
@@ -699,6 +700,191 @@ namespace HVR.Basis.Comms.Tests
 
             Assert.AreEqual("First", renderer.sharedMaterials[1].name.Replace(" (Instance)", ""));
             UnityEngine.TestTools.LogAssert.NoUnexpectedReceived();
+        }
+
+        // ---------- mesh regions ----------
+
+        private BasisMeshRegionSelector RegionsOn(GameObject target, params string[] names)
+        {
+            var data = ScriptableObject.CreateInstance<BasisMeshRegionData>();
+            data.regionNames = names;
+            _toDestroy.Add(data);
+            var regions = target.AddComponent<BasisMeshRegionSelector>();
+            regions.data = data;
+            regions.EnsureState();
+            return regions;
+        }
+
+        /// A mesh region property: the choices are the visibility of the region (the second choice is the one of the control at 1).
+        private static HVRVixxyPropertyBool Region(string regionName, bool atZero, bool atOne) => new HVRVixxyPropertyBool
+        {
+            fullClassName = typeof(BasisMeshRegionSelector).FullName,
+            variant = HVRVixxyPropertyVariant.MeshRegion,
+            propertyName = regionName,
+            choices = new[] { atZero, atOne }
+        };
+
+        [Test]
+        public void MeshRegion_ControlWritesOnlyItsOwnRegion()
+        {
+            var regions = RegionsOn(_target, "Thighs", "Chest");
+            var control = NewControl("Hide thighs", _root.transform, Subject(_target, Region("Thighs", true, false)));
+            Activate(control);
+            Tick(control);
+            CollectionAssert.AreEqual(new[] { true, true }, regions.regionVisible);
+
+            SetValue(control, 1f);
+            CollectionAssert.AreEqual(new[] { false, true }, regions.regionVisible);
+            SetValue(control, 0f);
+            CollectionAssert.AreEqual(new[] { true, true }, regions.regionVisible);
+        }
+
+        [Test]
+        public void MeshRegion_TwoControlsOnDifferentRegions_AreIndependent()
+        {
+            var regions = RegionsOn(_target, "Thighs", "Chest");
+            var thighs = NewControl("Hide thighs", _root.transform, Subject(_target, Region("Thighs", true, false)));
+            var chest = NewControl("Hide chest", _root.transform, Subject(_target, Region("Chest", true, false)));
+            Activate(thighs);
+            Activate(chest);
+            Tick(thighs);
+
+            SetValue(chest, 1f);
+            CollectionAssert.AreEqual(new[] { true, false }, regions.regionVisible);
+            SetValue(thighs, 1f);
+            CollectionAssert.AreEqual(new[] { false, false }, regions.regionVisible);
+            SetValue(chest, 0f);
+            CollectionAssert.AreEqual(new[] { false, true }, regions.regionVisible);
+        }
+
+        [Test]
+        public void MeshRegion_ItsOpacityDecidesWhetherItHasASay()
+        {
+            var regions = RegionsOn(_target, "Thighs");
+            var property = Region("Thighs", true, false);
+            property.opacities = new[] { 0f, 1f }; // At zero the control has no say: the region stays as it is
+            var control = NewControl("Hide thighs", _root.transform, Subject(_target, property));
+            Activate(control);
+            Tick(control);
+            regions.regionVisible[0] = true;
+            SetValue(control, 1f);
+            Assert.IsFalse(regions.regionVisible[0]);
+            SetValue(control, 0f);
+            Assert.IsTrue(regions.regionVisible[0], "with no say, the state of the object (shown) is what is left");
+        }
+
+        [Test]
+        public void MeshRegion_UnknownRegion_IsNotBaked_AndDoesNothing()
+        {
+            var regions = RegionsOn(_target, "Thighs");
+            var control = NewControl("Hide nothing", _root.transform, Subject(_target, Region("Nothing", true, false)));
+            Activate(control);
+            Tick(control);
+            SetValue(control, 1f);
+            CollectionAssert.AreEqual(new[] { true }, regions.regionVisible);
+        }
+
+        [Test]
+        public void MeshRegion_OnAComponentThatIsNotARegionComponent_IsNotBaked()
+        {
+            var property = Region("Thighs", true, false);
+            property.fullClassName = typeof(Transform).FullName;
+            var control = NewControl("Wrong type", _root.transform, Subject(_target, property));
+            Activate(control);
+            Tick(control);
+            SetValue(control, 1f);
+            Assert.IsNull(_target.GetComponent<BasisMeshRegionSelector>());
+        }
+
+        [Test]
+        public void MeshRegionComponent_HiddenMask_HasOneBitPerHiddenRegion_InAsManyWordsAsNeeded()
+        {
+            CollectionAssert.AreEqual(new[] { 0b1010u }, BasisMeshRegionSelector.HiddenMaskOf(new[] { true, false, true, false }));
+            CollectionAssert.AreEqual(new[] { 0u }, BasisMeshRegionSelector.HiddenMaskOf(null));
+            var many = new bool[70];
+            for (var i = 0; i < many.Length; i++) many[i] = true;
+            many[0] = false;
+            many[35] = false;
+            many[69] = false;
+            CollectionAssert.AreEqual(new[] { 1u, 1u << 3, 1u << 5 }, BasisMeshRegionSelector.HiddenMaskOf(many), "region 35 is bit 3 of word 1, region 69 bit 5 of word 2");
+        }
+
+        [Test]
+        public void MeshRegionComponent_EnsureState_KeepsWhatItHas_AndShowsTheNewRegions()
+        {
+            var regions = RegionsOn(_target, "A", "B");
+            regions.regionVisible[1] = false;
+            regions.data.regionNames = new[] { "A", "B", "C" };
+            regions.EnsureState();
+            CollectionAssert.AreEqual(new[] { true, false, true }, regions.regionVisible);
+        }
+
+        [Test]
+        public void MeshRegionData_Validate_RefusesWhatPointsOutside()
+        {
+            var data = ScriptableObject.CreateInstance<BasisMeshRegionData>();
+            _toDestroy.Add(data);
+            data.regionNames = new[] { "A", "B" };
+            BasisMeshRegionData.Triangle Triangle(uint number, uint a, uint b, uint c, uint mask) => new BasisMeshRegionData.Triangle { number = number, index0 = a, index1 = b, index2 = c, mask = mask };
+
+            // 4 triangles (12 indices) and 6 vertices
+            data.triangles = new[] { Triangle(0, 0, 1, 2, 1), Triangle(3, 3, 4, 5, 3) };
+            Assert.IsTrue(data.Validate(12, 6, out var problem), problem);
+
+            data.triangles = new[] { Triangle(4, 0, 1, 2, 1) };
+            Assert.IsFalse(data.Validate(12, 6, out _), "triangle 4 does not exist");
+            data.triangles = new[] { Triangle(0, 0, 1, 6, 1) };
+            Assert.IsFalse(data.Validate(12, 6, out _), "vertex 6 does not exist");
+            data.triangles = new[] { Triangle(0, 0, 1, 2, 0) };
+            Assert.IsFalse(data.Validate(12, 6, out _), "a triangle in no region has no reason to be listed");
+            data.triangles = new[] { Triangle(0, 0, 1, 2, 4) };
+            Assert.IsFalse(data.Validate(12, 6, out _), "region 2 does not exist");
+            data.triangles = new[] { Triangle(uint.MaxValue, 0, 1, 2, 1) };
+            Assert.IsFalse(data.Validate(12, 6, out _), "the number must not overflow");
+
+        }
+
+        [Test]
+        public void MeshRegionData_MoreThan32Regions_UseExtraMasks()
+        {
+            var data = ScriptableObject.CreateInstance<BasisMeshRegionData>();
+            _toDestroy.Add(data);
+            data.regionNames = new string[40];
+            for (var i = 0; i < 40; i++) data.regionNames[i] = "R" + i;
+            Assert.AreEqual(2, data.MaskWords);
+            BasisMeshRegionData.Triangle Triangle(uint number, uint mask) => new BasisMeshRegionData.Triangle { number = number, index0 = 0, index1 = 1, index2 = 2, mask = mask };
+
+            // Triangle 0 only in region 35 (word 1, bit 3); triangle 1 in regions 0 and 39.
+            data.triangles = new[] { Triangle(0, 0), Triangle(1, 1) };
+            data.extraMasks = new[] { 1u << 3, 1u << 7 };
+            Assert.IsTrue(data.Validate(12, 6, out var problem), problem);
+            Assert.IsTrue(data.InRegion(0, 35));
+            Assert.IsFalse(data.InRegion(0, 0));
+            Assert.IsTrue(data.InRegion(1, 0));
+            Assert.IsTrue(data.InRegion(1, 39));
+            Assert.IsFalse(data.InRegion(1, 35));
+
+            data.extraMasks = new[] { 1u << 3 };
+            Assert.IsFalse(data.Validate(12, 6, out _), "one extra word per triangle");
+            data.extraMasks = null;
+            Assert.IsFalse(data.Validate(12, 6, out _), "missing extra words");
+            data.extraMasks = new[] { 1u << 8, 1u << 7 };
+            Assert.IsFalse(data.Validate(12, 6, out _), "region 40 does not exist");
+            data.extraMasks = new[] { 0u, 1u << 7 };
+            Assert.IsFalse(data.Validate(12, 6, out _), "triangle 0 is in no region");
+
+            data.regionNames = new string[64];
+            data.extraMasks = new[] { 1u << 31, 1u << 7 };
+            Assert.IsTrue(data.Validate(12, 6, out problem), "64 regions: every bit of the last word is a region: " + problem);
+        }
+
+        [Test]
+        public void MeshRegionComponent_WithoutAMeshOrGpu_DoesNotThrowWhenARegionIsHidden()
+        {
+            var regions = RegionsOn(_target, "Thighs");
+            regions.data.triangles = new[] { new BasisMeshRegionData.Triangle { number = 0, index0 = 0, index1 = 1, index2 = 2, mask = 1 } };
+            regions.regionVisible[0] = false;
+            Assert.DoesNotThrow(HVRCommsUpdateDriver.SimulateMeshRegions);
         }
 
         // ---------- component condition ----------

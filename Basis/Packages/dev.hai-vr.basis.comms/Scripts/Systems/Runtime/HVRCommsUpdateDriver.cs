@@ -1,6 +1,7 @@
 using Unity.Scripting.LifecycleManagement;
 using System;
 using System.Collections.Generic;
+using Basis.Scripts.MeshRegions;
 using Basis.Scripts.LayeredControl;
 using HVR.Vixxy;
 using Unity.Profiling;
@@ -23,6 +24,7 @@ namespace HVR.Basis.Comms
         private static readonly ProfilerMarker VixxyMarker = new ProfilerMarker("HVRComms.VixxyOrchestrator");
         private static readonly ProfilerMarker LayeredControlMarker = new ProfilerMarker("HVRComms.BasisLayeredControl");
         private static readonly ProfilerMarker ComponentConditionMarker = new ProfilerMarker("HVRComms.ComponentCondition");
+        private static readonly ProfilerMarker MeshRegionsMarker = new ProfilerMarker("HVRComms.MeshRegions");
         private static readonly ProfilerMarker ActivityMarker = new ProfilerMarker("HVRComms.FaceTrackingActivity");
         private static readonly ProfilerMarker VariableNetworkingMarker = new ProfilerMarker("HVRComms.VariableNetworking");
         private static readonly ProfilerMarker EyeActuationMarker = new ProfilerMarker("HVRComms.EyeTrackingBoneActuation");
@@ -62,6 +64,7 @@ namespace HVR.Basis.Comms
             SimulateOrchestrators();
             SimulateLayeredControls();
             SimulateComponentConditions();
+            SimulateMeshRegions();
             SimulateActivityRelays();
             HVRVixxyPersistentStore.Tick();
         }
@@ -127,6 +130,16 @@ namespace HVR.Basis.Comms
                     passesLeft--;
                     if (passesLeft <= 0) return;
                 }
+            }
+        }
+
+        /// Applies the hidden and shown mesh regions to the meshes (com.basis.meshregions: a compute shader rewrites the index buffer, only for the
+        /// components whose regions changed). Must run after SimulateLayeredControls, which writes the visibility of the regions.
+        public static void SimulateMeshRegions()
+        {
+            using (MeshRegionsMarker.Auto())
+            {
+                BasisMeshRegionSystem.SimulateAll();
             }
         }
 

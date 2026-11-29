@@ -1,0 +1,17 @@
+{
+    "name": "Basis.MeshRegions",
+    "rootNamespace": "Basis.Scripts.MeshRegions",
+    "references": [
+        "BasisSDK",
+        "BasisDebug"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
