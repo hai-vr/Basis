@@ -14,6 +14,9 @@ namespace HVR.Basis.Comms
         // These are limits put in place to try avoiding clients from sending an arbitrary number of variables and addresses containing an arbitrary length.
         private const int MaximumNumberOfNetworkedVariables = 8192;
         private const int MaximumNumberOfCharactersInAnAddress = 512;
+        // The high frequency packet is one AdditionalAvatarData entry, which cannot exceed 255 bytes: a 2-byte header plus one byte per variable.
+        // Going over that limit would drop the whole packet. Variables beyond this limit stay on low frequency.
+        private const int MaximumNumberOfHighFrequencyVariables = 240;
 
         private const bool PrintDebug = false;
         private const bool PrintUnknownHighFrequencyEveryFrame = false;
@@ -346,6 +349,12 @@ namespace HVR.Basis.Comms
                 {
                     if (!_highFrequencyAddressIdsHashSet.Contains(addressId))
                     {
+                        if (_highFrequencyAddressIds.Count + L_addressIdsToUpgradeInOrder.Count >= MaximumNumberOfHighFrequencyVariables)
+                        {
+                            HVRLogging.LimitReached($"There are already {MaximumNumberOfHighFrequencyVariables} high frequency variables. No more variables will be upgraded to high frequency.");
+                            break;
+                        }
+
                         HVRLogging.Debug($"Upgrading address {HVRAddress.ResolveKnownAddressFromId(addressId)} to high frequency.");
                         L_addressIdsToUpgradeInOrder.Add(addressId);
                     }
