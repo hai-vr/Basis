@@ -1,0 +1,12 @@
+{
+  "name": "dev.hai-vr.basis.hvr-freehand-menu",
+  "version": "1.0.0",
+  "displayName": "Basis HVR Freehand Menu",
+  "description": "The Freehand menu as a Basis package (not a Cilbox prop): a radial hand menu with a direct-call API for props (BasisFreehandMenuShim).",
+  "unity": "6000.7",
+  "dependencies": {
+    "com.unity.addressables": "4.2.0"
+  },
+  "keywords": [ "basis", "menu", "freehand" ],
+  "author": { "name": "Haï~" }
+}

@@ -1,0 +1,337 @@
+// The registry of the props' menus: what each prop registered through its BasisFreehandMenuShim (the menus, their items, titles, layouts and thematic colours), in places
+// 0-7 (the props' own menus, the roots) and 8-39 (their nested sub-menus), plus one more entry of the theme arrays for the main menu's own colour (MainTheme).
+// Item arrays are indexed reg * MaxItems + item. The menu reads these arrays directly; what needs the menu (translations, icons, layout) stays in Props/FreehandPropHost.cs and Props/FreehandPropText.cs.
+using UnityEngine;
+
+namespace HVR.Freehand.Internal
+{
+    internal sealed class FreehandPropRegistry
+    {
+        public const int MaxProps = 8;
+        public const int MaxSubs = 32;                    // nested sub-menus (all props together)
+        public const int Regs = MaxProps + MaxSubs;
+        public const int MainTheme = Regs;                // the entry of the theme arrays that holds the main menu's colour
+        public const int MaxItems = 16;
+
+        // ---- Flag* bits of an item ----
+        public const int FlagCenter = 1;                  // FreehandItemFlags.Centered: centred in a settings layout
+        public const int FlagNoClick = 2;                 // Unclickable: cannot be activated
+        public const int FlagListMask = 12;               // FreehandItem.List in the "updown" and "sides" layouts: 0 up, 4 down, 8 left, 12 right
+        public const int FlagListShift = 2;
+        public const int FlagListDown = 4;
+        public const int FlagListLeft = 8;
+        public const int FlagListRight = 12;
+        public const int FlagLeftHand = 16;               // LeftHandOnly, RightHandOnly, NonHandOnly: shown only when the menu is used that way (none = everywhere)
+        public const int FlagRightHand = 32;
+        public const int FlagDesktop = 64;
+        public const int FlagModeMask = FlagLeftHand | FlagRightHand | FlagDesktop;
+        public const int FlagSub = 128;                   // Submenu: the item opens the nested sub-menu whose identifier is the item's id
+        public const int FlagCaption = 256;               // ValueIsCaption: the item's value is written smaller, in italic, on a line below the label (any layout)
+        public const int FlagDim = 512;                   // (internal) drawn grayed out; still clickable
+        public const int FlagHidden = 1024;               // Hidden: the item does not exist for now: not drawn, not clickable, and it takes NO place (the others close up)
+        public const int FlagInvisible = 2048;            // HiddenButTakesSpace: not drawn and not clickable, but it keeps its place
+        public const int FlagDesc = 4096;                 // (internal) a description: a wrapping text block of 70% of the size, not clickable
+        public const int FlagCloseOnRelease = 16384;      // CloseMenuOnRelease: after a click, the menu closes when the button that clicked goes up
+        public const int FlagIconLeft = 32768;            // IconLeftSide: the icon always on the left of the label
+        public const int FlagIconRight = 65536;           // IconRightSide: the icon always on the right of the label (wins over FlagIconLeft)
+        public const int FlagBig = 8192;                  // FreehandItem.CustomIcon: the item is a large icon and nothing else (UI/Widgets/FreehandBigIcons.cs)
+
+        public const float ThemeL = 0.7875f;             // the OKLab lightness of the default hover colour: every thematic colour has it
+
+        // ---- per place ----
+        public readonly BasisFreehandMenuShim[] Prop = new BasisFreehandMenuShim[Regs]; // the prop (its content handle), null = free place
+        public readonly int[] Owner = new int[Regs];              // the root of the prop that owns this place (a root owns itself)
+        public readonly string[] SubmenuId = new string[Regs];    // sub-menu places: the identifier the prop gave it ("" for a root)
+        public readonly int[] Seq = new int[Regs];                // registration order (older = smaller)
+        public readonly Transform[] Anchor = new Transform[Regs]; // the transform a prop gave to AddRoot: the menu reads its position when it draws the line (null = none)
+        public readonly string[] Title = new string[Regs];        // the title shown: the prop's own title, plus " #2", " #3"... when another live prop has the same Identity
+        public readonly string[] TitleKey = new string[Regs];     // the localization key of the title ("" = no title text)
+        public readonly int[] TitleLang = new int[Regs];
+        public readonly string[] Identity = new string[Regs];     // UUID + "|" + identifier of the prop's sub-menu (what makes two props "the same")
+        public readonly int[] CopyIndex = new int[Regs];          // which live copy of that sub-menu this is: 0 = the first (no suffix), 1 = " #2"...
+        public readonly string[] FavKey = new string[Regs];       // the favourite key of the prop's sub-menu, "prop|" + Identity + "|" + CopyIndex (made by Name)
+        public readonly int[] Named = new int[Regs];              // 1 once Name gave the prop its index (kept for as long as the prop stays registered), 0 = it needs one
+        public readonly int[] Layout = new int[Regs];
+        public readonly byte[] Flip = new byte[Regs];
+        public readonly byte[] Above = new byte[Regs];            // 1 = the Up position hint with Vertical or Settings: < Back at the bottom, the title (and the star) at the top
+        public readonly int[] Count = new int[Regs];
+        public readonly int[] Version = new int[Regs];            // raised when what a page shows changed in a way that needs the layout again (the open page notices it)
+
+        // ---- theme (Regs + 1 entries: the last one is MainTheme) ----
+        public readonly byte[] HasTheme = new byte[Regs + 1];     // 1 = the prop gave a thematic colour
+        public readonly float[] ThemeR = new float[Regs + 1];     // its hover colour (sRGB)
+        public readonly float[] ThemeG = new float[Regs + 1];
+        public readonly float[] ThemeB = new float[Regs + 1];
+
+        // ---- per item: reg * MaxItems + item ----
+        public readonly string[] Label = new string[Regs * MaxItems];       // the label in the player's language (picked from the text of LabelKey)
+        public readonly string[] ItemId = new string[Regs * MaxItems];
+        public readonly string[] Value = new string[Regs * MaxItems];
+        public readonly int[] LabelLang = new int[Regs * MaxItems];         // the language (Lang*) of the picked text: picks the font
+        public readonly int[] ValueLang = new int[Regs * MaxItems];         // the same for the value
+        public readonly string[] LabelKey = new string[Regs * MaxItems];    // the localization key of the label ("" = no label text)
+        public readonly string[] ValueText = new string[Regs * MaxItems];   // the value text as the prop gave it (a raw value)
+        public readonly string[] ValueKey = new string[Regs * MaxItems];    // the localization key of the value ("" = the value is the raw ValueText)
+        public readonly string[] LabelRaw = new string[Regs * MaxItems];    // a raw label text ("" = the label is the text of LabelKey)
+        public readonly string[] Icon = new string[Regs * MaxItems];        // the icon before the label (FreehandItem.Icon), already wrapped, then a space; "" for none
+        public readonly string[] IconAfter = new string[Regs * MaxItems];   // the same icon to put after the label: a space, then the icon; "" for none (FreehandLayoutEngine.IconOnRight)
+        public readonly string[] BigIcon = new string[Regs * MaxItems];     // the name of the large icon of a FlagBig item, "" for none
+        public readonly int[] Flags = new int[Regs * MaxItems];             // Flag* bits
+
+        // ---- the order of the props ----
+        public readonly int[] Order = new int[MaxProps];          // registry places of the props, oldest first (see Sort)
+        public int OrderCount;
+        public byte Dirty;                                        // 1 when Order must be made again
+        private int _seq;
+
+        public FreehandPropRegistry()
+        {
+            for (int i = 0; i < Regs; i++)
+            {
+                FavKey[i] = "prop||0";   // what the key of a prop that was never named reads
+                SubmenuId[i] = "";
+                Owner[i] = i;
+            }
+            for (int i = 0; i < Regs * MaxItems; i++)
+            {
+                Icon[i] = "";
+                IconAfter[i] = "";
+                BigIcon[i] = "";
+                LabelKey[i] = "";
+                ValueText[i] = "";
+                ValueKey[i] = "";
+                LabelRaw[i] = "";
+            }
+        }
+
+        // A text a prop sent, made safe for the menu: no rich text tags, no line breaks, at most `max` characters (a longer one ends with "~").
+        private static readonly char[] Unsafe = { '<', '>', '\n', '\r' };
+
+        public static string Clean(string s, int max)
+        {
+            if (s == null) return "";
+            if (s.Length <= max && s.IndexOfAny(Unsafe) < 0) return s;   // nothing to change: the same string, no new one (called every frame for some labels)
+            string r = s.Replace('<', '(').Replace('>', ')').Replace('\n', ' ').Replace('\r', ' ');
+            if (r.Length > max) r = r.Substring(0, max - 1) + "~";
+            return r;
+        }
+
+        // The identifier of a sub-menu as the registry keeps it.
+        public static string SubIdOf(string id)
+        {
+            return Clean(id, 64).Replace('/', '_').Replace('|', '_');
+        }
+
+        // ---- finding ----
+
+        public int FindProp(BasisFreehandMenuShim t)
+        {
+            for (int i = 0; i < MaxProps; i++)
+            {
+                if (Prop[i] != null && Prop[i] == t) return i;
+            }
+            return -1;
+        }
+
+        // The place of the nested sub-menu with this identifier that prop `owner` registered, -1 when there is none.
+        public int FindSub(int owner, string id)
+        {
+            for (int k = MaxProps; k < Regs; k++)
+            {
+                if (Prop[k] != null && Owner[k] == owner && SubmenuId[k] == id) return k;
+            }
+            return -1;
+        }
+
+        // The item of registry place reg with this identifier, -1 when there is none.
+        public int FindItem(int reg, string id)
+        {
+            for (int j = 0; j < Count[reg]; j++)
+            {
+                if (ItemId[reg * MaxItems + j] == id) return j;
+            }
+            return -1;
+        }
+
+        // ---- adding and removing ----
+
+        // The first free place in [from, to) takes the prop and the next registration number; -1 when they are all used.
+        public int Take(BasisFreehandMenuShim prop, int from, int to)
+        {
+            for (int k = from; k < to; k++)
+            {
+                if (Prop[k] != null) continue;
+                Prop[k] = prop;
+                _seq++;
+                Seq[k] = _seq;
+                return k;
+            }
+            return -1;
+        }
+
+        public void FreeSub(int k)
+        {
+            Prop[k] = null;
+            Count[k] = 0;
+            Dirty = 1;
+        }
+
+        public void FreeSubsOf(int owner)
+        {
+            for (int k = MaxProps; k < Regs; k++)
+            {
+                if (Prop[k] != null && Owner[k] == owner) FreeSub(k);
+            }
+        }
+
+        public void FreeProp(int i)
+        {
+            Prop[i] = null;
+            Named[i] = 0;
+            Count[i] = 0;
+            Dirty = 1;
+        }
+
+        // The registered props, oldest registration first. Basis gives no spawn time of a prop, so the order is the order in which they registered with us.
+        public void Sort()
+        {
+            Dirty = 0;
+            int n = 0;
+            for (int i = 0; i < MaxProps; i++)
+            {
+                if (Prop[i] == null) continue;
+                int p = n;
+                while (p > 0 && Seq[Order[p - 1]] > Seq[i])
+                {
+                    Order[p] = Order[p - 1];
+                    p--;
+                }
+                Order[p] = i;
+                n++;
+            }
+            OrderCount = n;
+        }
+
+        // The first live prop with an identity (UUID + menu identifier) has no suffix, the next one " #2", then " #3"...; a prop keeps its number as long as it stays alive, whoever
+        // else leaves (a freed number is given to the next newcomer).
+        public void Name(int i, string baseTitle, string mid)
+        {
+            int n = 0;
+            while (true)
+            {
+                bool taken = false;
+                for (int k = 0; k < MaxProps; k++)
+                {
+                    if (k != i && Prop[k] != null && Identity[k] == mid && CopyIndex[k] == n) { taken = true; break; }
+                }
+                if (!taken) break;
+                n++;
+            }
+            TitleKey[i] = baseTitle;
+            Identity[i] = mid;
+            CopyIndex[i] = n;
+            FavKey[i] = "prop|" + mid + "|" + n;
+            Named[i] = 1;
+            Title[i] = n == 0 ? baseTitle : baseTitle + " #" + (n + 1);
+        }
+
+        // ---- items ----
+
+        // The Flag* bits of an item.
+        public static int ItemFlagBits(FreehandItemSpec item)
+        {
+            int bits = 0;
+            FreehandItemFlags f = item.Flags;
+            if ((f & FreehandItemFlags.Centered) != 0) bits |= FlagCenter;
+            if ((f & FreehandItemFlags.Unclickable) != 0) bits |= FlagNoClick;
+            if ((f & FreehandItemFlags.Submenu) != 0) bits |= FlagSub;
+            if ((f & FreehandItemFlags.CloseMenuOnRelease) != 0) bits |= FlagCloseOnRelease;
+            if ((f & FreehandItemFlags.IconLeftSide) != 0) bits |= FlagIconLeft;
+            if ((f & FreehandItemFlags.IconRightSide) != 0) bits |= FlagIconRight;
+            if ((f & FreehandItemFlags.ValueIsCaption) != 0) bits |= FlagCaption;
+            if ((f & FreehandItemFlags.Hidden) != 0) bits |= FlagHidden;
+            if ((f & FreehandItemFlags.HiddenButTakesSpace) != 0) bits |= FlagInvisible;
+            if ((f & FreehandItemFlags.LeftHandOnly) != 0) bits |= FlagLeftHand;
+            if ((f & FreehandItemFlags.RightHandOnly) != 0) bits |= FlagRightHand;
+            if ((f & FreehandItemFlags.NonHandOnly) != 0) bits |= FlagDesktop;
+            if (item.List == FreehandItemList.Down) bits |= FlagListDown;
+            else if (item.List == FreehandItemList.Left) bits |= FlagListLeft;
+            else if (item.List == FreehandItemList.Right) bits |= FlagListRight;
+            if (!string.IsNullOrEmpty(item.CustomIcon)) bits = (bits | FlagBig | FlagCenter) & ~FlagCaption;   // a large icon is centred on its place and has no text at all
+            return bits;
+        }
+
+        // ---- thematic colours ----
+
+        // The thematic colour of a prop: OKLch (L of the default hover colour; chroma 0-0.4 and hue in degrees) to sRGB; when it is outside the sRGB range the chroma is lowered
+        // until it fits. A menu without a colour (HasTheme false) = the prop has no thematic colour.
+        public void SetTheme(int i, FreehandMenuSpec spec)
+        {
+            HasTheme[i] = 0;
+            if (spec.HasTheme) SetThemeCH(i, spec.Chroma, spec.Hue);
+        }
+
+        public void SetThemeCH(int i, float c, float hueDegrees)
+        {
+            c = Mathf.Clamp(c, 0f, 0.4f);
+            float rad = hueDegrees * 0.017453292f;
+            float a = c * Mathf.Cos(rad);
+            float b = c * Mathf.Sin(rad);
+            float lo = 0f;
+            float hi = 1f;
+            for (int it = 0; it < 14; it++)
+            {
+                float mid = (lo + hi) * 0.5f;
+                if (OklabInGamut(ThemeL, a * mid, b * mid)) lo = mid; else hi = mid;
+            }
+            ThemeR[i] = LinearToSrgb(OklabToLinear(ThemeL, a * lo, b * lo, 0));
+            ThemeG[i] = LinearToSrgb(OklabToLinear(ThemeL, a * lo, b * lo, 1));
+            ThemeB[i] = LinearToSrgb(OklabToLinear(ThemeL, a * lo, b * lo, 2));
+            HasTheme[i] = 1;
+        }
+
+        // The sub-menus of a prop take the prop's thematic colour.
+        public void CopyTheme(int owner)
+        {
+            for (int k = MaxProps; k < Regs; k++)
+            {
+                if (Prop[k] == null || Owner[k] != owner) continue;
+                HasTheme[k] = HasTheme[owner];
+                ThemeR[k] = ThemeR[owner];
+                ThemeG[k] = ThemeG[owner];
+                ThemeB[k] = ThemeB[owner];
+            }
+        }
+
+        // One linear sRGB component (k: 0 red, 1 green, 2 blue) of an OKLab colour.
+        public static float OklabToLinear(float L, float a, float b, int k)
+        {
+            float l = L + 0.3963377774f * a + 0.2158037573f * b;
+            float m = L - 0.1055613458f * a - 0.0638541728f * b;
+            float s = L - 0.0894841775f * a - 1.2914855480f * b;
+            l = l * l * l;
+            m = m * m * m;
+            s = s * s * s;
+            if (k == 0) return 4.0767416621f * l - 3.3077115913f * m + 0.2309699292f * s;
+            if (k == 1) return -1.2684380046f * l + 2.6097574011f * m - 0.3413193965f * s;
+            return -0.0041960863f * l - 0.7034186147f * m + 1.7076147010f * s;
+        }
+
+        public static bool OklabInGamut(float L, float a, float b)
+        {
+            for (int k = 0; k < 3; k++)
+            {
+                float c = OklabToLinear(L, a, b, k);
+                if (c < -0.0001f || c > 1.0001f) return false;
+            }
+            return true;
+        }
+
+        // Linear to sRGB-encoded (the transfer function).
+        public static float LinearToSrgb(float c)
+        {
+            c = Mathf.Clamp01(c);
+            return c <= 0.0031308f ? 12.92f * c : 1.055f * Mathf.Pow(c, 1f / 2.4f) - 0.055f;
+        }
+    }
+}

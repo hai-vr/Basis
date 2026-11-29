@@ -1,0 +1,14 @@
+{
+    "name": "HVR.Freehand.TestBenchmarkProp",
+    "rootNamespace": "",
+    "references": ["HVR.Freehand","Cilbox","Basis Framework","BasisSDK","BasisCommon","BasisDebug","BasisEventDriver","BasisNetworkCore","HVR.Basis.Comms","Unity.TextMeshPro","Unity.InputSystem"],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": ["HVR_FREEHAND_TESTBENCHMARKPROP"],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
