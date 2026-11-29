@@ -29,6 +29,46 @@ namespace HVR.Basis.Comms.Tests
         }
 
         [Test]
+        public void It_should_move_past_a_snapshot_emptied_by_forgetting_an_address()
+        {
+            // Given
+            var sut = new HVRInterpolator(false);
+            sut.Add(new HVRInterpolationSnapshot { deltaTime = 1f, addressIdsToValues = new() { { 4, 5f } } });
+            sut.Advance(0.25f, NewDict());
+            sut.Forget(4);
+            sut.Add(new HVRInterpolationSnapshot { deltaTime = 1f, addressIdsToValues = new() { { 2, 3f } } });
+
+            // When
+            sut.Advance(0.5f, NewDict());
+            var result = sut.Advance(0.5f, NewDict());
+
+            // Then
+            Assert.AreEqual(3f, result[2]);
+        }
+
+        [Test]
+        public void It_should_drop_queued_and_remembered_values_of_a_forgotten_address()
+        {
+            // Given
+            var sut = new HVRInterpolator(false);
+            sut.Add(new HVRInterpolationSnapshot { deltaTime = 1f, addressIdsToValues = new() { { 2, 3f }, { 4, 5f } } });
+            sut.Advance(1f, NewDict());
+            sut.Add(new HVRInterpolationSnapshot { deltaTime = 1f, addressIdsToValues = new() { { 2, 7f }, { 4, 9f } } });
+            sut.Forget(2);
+
+            // When
+            var queued = new Dictionary<int, float>(sut.Advance(0.5f, NewDict()));
+            sut.Advance(0.5f, NewDict());
+            sut.Add(new HVRInterpolationSnapshot { deltaTime = 1f, addressIdsToValues = new() { { 2, 11f } } });
+            var after = sut.Advance(0.5f, NewDict());
+
+            // Then
+            Assert.IsFalse(queued.ContainsKey(2));
+            Assert.AreEqual(7f, queued[4], 0.0001f);
+            Assert.AreEqual(11f, after[2], 0.0001f); // Not interpolated from the forgotten value.
+        }
+
+        [Test]
         public void It_should_return_snapshot()
         {
             // Given

@@ -332,12 +332,14 @@ namespace HVR.Basis.Comms
     internal class HVRPacket_DowngradeFloatToLowFrequency
     {
         public readonly byte packetType = AvatarMessageProcessing.NewNet_WearerDowngradesFloatToLowFrequency;
-        public List<ushort> networkIds;
+        public byte layoutVersion;
+        public List<ushort> networkIds; // The whole layout after the downgrade, in order.
 
         public byte[] Serialize(bool needsUshortAddresses)
         {
             var writer = new HVRNetWriter(needsUshortAddresses);
             writer.WriteByte(packetType);
+            writer.WriteByte(layoutVersion);
 
             foreach (var networkId in networkIds)
             {
@@ -357,6 +359,7 @@ namespace HVR.Basis.Comms
 
                 result = new HVRPacket_DowngradeFloatToLowFrequency
                 {
+                    layoutVersion = reader.ReadByte(),
                     networkIds = new List<ushort>()
                 };
 
@@ -379,7 +382,8 @@ namespace HVR.Basis.Comms
     internal class HVRPacket_UpgradeFloatToHighFrequency
     {
         public readonly byte packetType = AvatarMessageProcessing.NewNet_WearerUpgradesFloatToHighFrequency;
-        public List<Inner_Item> items;
+        public byte layoutVersion;
+        public List<Inner_Item> items; // The whole layout after the upgrade, in order.
 
         internal class Inner_Item
         {
@@ -392,6 +396,7 @@ namespace HVR.Basis.Comms
         {
             var writer = new HVRNetWriter(needsUshortAddresses);
             writer.WriteByte(packetType);
+            writer.WriteByte(layoutVersion);
 
             foreach (var item in items)
             {
@@ -413,6 +418,7 @@ namespace HVR.Basis.Comms
 
                 result = new HVRPacket_UpgradeFloatToHighFrequency
                 {
+                    layoutVersion = reader.ReadByte(),
                     items = new List<Inner_Item>()
                 };
 

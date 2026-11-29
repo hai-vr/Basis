@@ -44,6 +44,17 @@ namespace HVR.Basis.Comms
             _doCatchUp = doCatchUp;
         }
 
+        /// Drops everything about an address: its queued values, and the previous value it would be interpolated from.
+        public void Forget(int addressId)
+        {
+            _memoryOfPreviousSnapshotValue.Remove(addressId);
+            _currentSnapshot?.addressIdsToValues.Remove(addressId);
+            foreach (var snapshot in _snapshots)
+            {
+                snapshot.addressIdsToValues.Remove(addressId);
+            }
+        }
+
         private void TryDequeue()
         {
             var previousSnapshot = _currentSnapshot;

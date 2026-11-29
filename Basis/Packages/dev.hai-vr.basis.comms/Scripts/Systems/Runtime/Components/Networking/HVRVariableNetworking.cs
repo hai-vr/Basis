@@ -14,12 +14,14 @@ namespace HVR.Basis.Comms
         // These are limits put in place to try avoiding clients from sending an arbitrary number of variables and addresses containing an arbitrary length.
         private const int MaximumNumberOfNetworkedVariables = 8192;
         private const int MaximumNumberOfCharactersInAnAddress = 512;
-        // The high frequency packet is one AdditionalAvatarData entry, which cannot exceed 255 bytes: a 2-byte header plus one byte per variable.
+        // The high frequency packet is one AdditionalAvatarData entry, which cannot exceed 255 bytes: a 3-byte header plus one byte per variable.
         // Going over that limit would drop the whole packet. Variables beyond this limit stay on low frequency.
         private const int MaximumNumberOfHighFrequencyVariables = 240;
         // A variable is upgraded to high frequency once its value has changed this many times within this span of time.
         private const int ChangesRequiredForUpgrade = 120;
         private const double UpgradeWindowSeconds = 60;
+        // Header of the high frequency packet: packet type, layout version, delta time.
+        private const int HighFrequencyHeaderBytes = 3;
 
         private const bool PrintDebug = false;
         private const bool PrintUnknownHighFrequencyEveryFrame = false;
@@ -92,8 +94,7 @@ namespace HVR.Basis.Comms
             internal readonly Dictionary<int, HVRVariableHolder> _addressIdToHolder = new();
             private readonly List<int> _newVariablesAddressIds = new();
             private readonly HashSet<int> _addressIdsWithNewValue = new();
-            private readonly List<int> _highFrequencyAddressIds = new();
-            private readonly HashSet<int> _highFrequencyAddressIdsHashSet = new();
+            private readonly HVRHighFrequencyLayout _highFrequencyLayout = new();
             private readonly List<int> _temp_addressIdsThatNeedUpgrade = new();
             private ushort _lastAddedNetworkId = 0;
 
@@ -101,10 +102,13 @@ namespace HVR.Basis.Comms
             private float _timeLeftUpgradeAddresses;
             private byte[] _highFrequencyBytes;
             private bool _needsUshortAddresses;
+            private bool _reportedHighFrequencyLimit;
+            private readonly Func<int, double> _lastChangeTimeOf;
 
             public HVRVariableBehaviour_Wearer(HVRVariableNetworking state)
             {
                 _state = state;
+                _lastChangeTimeOf = addressId => _addressIdToHolder[addressId].lastChangeTime;
                 _acquisitionService = AcquisitionService.SceneInstance;
             }
 
@@ -116,16 +120,21 @@ namespace HVR.Basis.Comms
             {
                 if (_needsUshortAddresses) _state.transmitter.NetworkMessageSend(new[] { AvatarMessageProcessing.NewNet_WearerNeedsUshortForAddresses }, MainDeliveryMethod, whoAskedNullable);
                 SubmitNewVariablesPacket(_addressIdToHolder.Keys.ToList(), "OnResyncRequested", whoAskedNullable);
-                SubmitUpgradedVariables(_highFrequencyAddressIds, whoAskedNullable);
+                SubmitHighFrequencyLayout(whoAskedNullable);
             }
 
-            private void SubmitUpgradedVariables(List<int> highFrequencyAddressIds, ushort[] whoAskedNullable)
+            private void SubmitHighFrequencyLayout(ushort[] whoAskedNullable)
             {
-                if (highFrequencyAddressIds.Count > 0)
+                if (_highFrequencyLayout.AddressIds.Count > 0)
                 {
-                    var upgradePacket = BuildUpgradePacket(highFrequencyAddressIds);
-                    _state.transmitter.NetworkMessageSend(upgradePacket, MainDeliveryMethod, whoAskedNullable);
+                    _state.transmitter.NetworkMessageSend(BuildUpgradePacket(), MainDeliveryMethod, whoAskedNullable);
                     if (PrintDebug) HVRLogging.ProtocolDebug($"(Resync) Sending UpgradeFloatToHighFrequencyPacket (at T={Time.time:0.00}).");
+                }
+                // Must come after the upgrade packet, which carries the ranges of the variables.
+                if (_highFrequencyLayout.IsDowngradePending)
+                {
+                    _state.transmitter.NetworkMessageSend(BuildDowngradePacket(), MainDeliveryMethod, whoAskedNullable);
+                    if (PrintDebug) HVRLogging.ProtocolDebug($"(Resync) Sending DowngradeFloatToLowFrequencyPacket (at T={Time.time:0.00}).");
                 }
             }
 
@@ -206,6 +215,7 @@ namespace HVR.Basis.Comms
                             System.Threading.Interlocked.Increment(ref global::Basis.Scripts.Networking.NetworkedAvatar.BasisAdditionalDataDebugCapture.HvrWearerNewValues);
                         }
                         _addressIdsWithNewValue.Add(addressId);
+                        holder.lastChangeTime = Time.timeAsDouble;
                         // The count stays at the threshold once reached, so each variable is only queued for upgrade once.
                         if (holder.changesInWindow < ChangesRequiredForUpgrade)
                         {
@@ -238,11 +248,13 @@ namespace HVR.Basis.Comms
                     _newVariablesAddressIds.Clear();
                 }
 
+                DowngradeAddressesIfNecessary();
+
                 // This runs every 5 seconds in general.
                 _timeLeftUpgradeAddresses += deltaTime;
                 if (_timeLeftUpgradeAddresses > UpgradeAddressesDeltaSeconds)
                 {
-                    UpgradeOrDowngradeAddressesIfNecessary();
+                    UpgradeAddressesIfNecessary();
                     _timeLeftUpgradeAddresses = 0;
                 }
 
@@ -329,23 +341,24 @@ namespace HVR.Basis.Comms
                         if (PrintDebug) HVRLogging.ProtocolDebug($"(Update) Sending UpdatedVariablesPacket (at T={Time.time:0.00}).");
                     }
 
-                    if (_highFrequencyAddressIdsHashSet.Count > 0 && _highFrequencyAddressIdsHashSet.Overlaps(L_addressIdsToValueToTransmit.Keys))
+                    if (ContainsHighFrequency(L_addressIdsToValueToTransmit))
                     {
-                        _highFrequencyBytes[1] = EncodeDeltaTime(deltaTimeSinceLastTick);
+                        _highFrequencyBytes[2] = EncodeDeltaTime(deltaTimeSinceLastTick);
 
-                        for (var index = 0; index < _highFrequencyAddressIds.Count; index++)
+                        var addressIds = _highFrequencyLayout.AddressIds;
+                        for (var index = 0; index < addressIds.Count; index++)
                         {
-                            var addressId = _highFrequencyAddressIds[index];
+                            var addressId = addressIds[index];
                             var holder = _addressIdToHolder[addressId];
                             if (holder.variable.variableTypeCode != HVRVariableTypeCode.Float) continue;
 
                             if (L_addressIdsToValueToTransmit.TryGetValue(addressId, out var value))
                             {
-                                _highFrequencyBytes[index + 2] = EncodeFloat((float)value, holder.variable);
+                                _highFrequencyBytes[index + HighFrequencyHeaderBytes] = EncodeFloat((float)value, holder.variable);
                             }
                             else
                             {
-                                _highFrequencyBytes[index + 2] = EncodeFloat((float)holder.currentValue, holder.variable);
+                                _highFrequencyBytes[index + HighFrequencyHeaderBytes] = EncodeFloat((float)holder.currentValue, holder.variable);
                             }
                         }
 
@@ -357,19 +370,39 @@ namespace HVR.Basis.Comms
                 _addressIdsWithNewValue.UnionWith(L_addressIdsThatNeedToBeResentLater);
             }
 
-            private readonly List<int> L_addressIdsToUpgradeInOrder = new(); // is field due to PR guidelines
-            private void UpgradeOrDowngradeAddressesIfNecessary()
+            private bool ContainsHighFrequency(Dictionary<int, object> addressIdsToValue)
             {
+                if (_highFrequencyLayout.AddressIds.Count == 0) return false;
+
+                foreach (var addressId in addressIdsToValue.Keys)
+                {
+                    if (_highFrequencyLayout.Contains(addressId)) return true;
+                }
+                return false;
+            }
+
+            private readonly List<int> L_addressIdsToUpgradeInOrder = new(); // is field due to PR guidelines
+            private void UpgradeAddressesIfNecessary()
+            {
+                // Only one layout change is in flight at a time. Upgrades wait until the downgrade is done.
+                if (_highFrequencyLayout.IsDowngradePending) return;
+
                 L_addressIdsToUpgradeInOrder.Clear();
 
                 foreach (var addressId in _temp_addressIdsThatNeedUpgrade)
                 {
-                    if (!_highFrequencyAddressIdsHashSet.Contains(addressId))
+                    if (!_highFrequencyLayout.Contains(addressId))
                     {
-                        if (_highFrequencyAddressIds.Count + L_addressIdsToUpgradeInOrder.Count >= MaximumNumberOfHighFrequencyVariables)
+                        if (_highFrequencyLayout.AddressIds.Count + L_addressIdsToUpgradeInOrder.Count >= MaximumNumberOfHighFrequencyVariables)
                         {
-                            HVRLogging.LimitReached($"There are already {MaximumNumberOfHighFrequencyVariables} high frequency variables. No more variables will be upgraded to high frequency.");
-                            break;
+                            // Let it qualify again later, as downgrades may free up some room.
+                            _addressIdToHolder[addressId].changesInWindow = 0;
+                            if (!_reportedHighFrequencyLimit)
+                            {
+                                _reportedHighFrequencyLimit = true;
+                                HVRLogging.LimitReached($"There are already {MaximumNumberOfHighFrequencyVariables} high frequency variables. No more variables will be upgraded to high frequency.");
+                            }
+                            continue;
                         }
 
                         HVRLogging.Debug($"Upgrading address {HVRAddress.ResolveKnownAddressFromId(addressId)} to high frequency.");
@@ -380,24 +413,75 @@ namespace HVR.Basis.Comms
 
                 if (L_addressIdsToUpgradeInOrder.Count > 0)
                 {
-                    _highFrequencyAddressIds.AddRange(L_addressIdsToUpgradeInOrder);
-                    _highFrequencyAddressIdsHashSet.UnionWith(L_addressIdsToUpgradeInOrder);
-                    _highFrequencyBytes = new byte[2 + _highFrequencyAddressIds.Count];
-                    _highFrequencyBytes[0] = AvatarMessageProcessing.NewNet_WearerSubmitsUpdatedHighFrequencyVariables;
+                    _highFrequencyLayout.Upgrade(L_addressIdsToUpgradeInOrder);
+                    RebuildHighFrequencyBuffer();
 
-                    var upgradePacket = BuildUpgradePacket(L_addressIdsToUpgradeInOrder);
-                    _state.transmitter.NetworkMessageSend(upgradePacket, MainDeliveryMethod);
+                    _state.transmitter.NetworkMessageSend(BuildUpgradePacket(), MainDeliveryMethod);
                     if (PrintDebug) HVRLogging.ProtocolDebug($"(Update) Sending UpgradeFloatToHighFrequencyPacket (at T={Time.time:0.00}).");
                 }
             }
 
-            private byte[] BuildUpgradePacket(List<int> addressIdsToUpgrade)
+            private readonly List<int> L_downgradedAddressIds = new(); // is field due to PR guidelines
+            private void DowngradeAddressesIfNecessary()
+            {
+                switch (_highFrequencyLayout.Advance(Time.timeAsDouble, _lastChangeTimeOf, L_downgradedAddressIds))
+                {
+                    case HVRDowngradeStep.Announce:
+                    {
+                        _state.transmitter.NetworkMessageSend(BuildDowngradePacket(), MainDeliveryMethod);
+                        if (PrintDebug) HVRLogging.ProtocolDebug($"(Update) Sending DowngradeFloatToLowFrequencyPacket (at T={Time.time:0.00}).");
+                        break;
+                    }
+                    case HVRDowngradeStep.Commit:
+                    {
+                        RebuildHighFrequencyBuffer();
+                        _reportedHighFrequencyLimit = false;
+                        SubmitDowngradedValues(L_downgradedAddressIds);
+                        break;
+                    }
+                }
+            }
+
+            private readonly Dictionary<int, object> L_downgradedAddressIdsToValue = new(); // is field due to PR guidelines
+            /// Sends the current value of the downgraded variables reliably, so that every remote ends up with it.
+            private void SubmitDowngradedValues(List<int> addressIds)
+            {
+                L_downgradedAddressIdsToValue.Clear();
+                foreach (var addressId in addressIds)
+                {
+                    HVRLogging.Debug($"Downgrading address {HVRAddress.ResolveKnownAddressFromId(addressId)} to low frequency.");
+
+                    var holder = _addressIdToHolder[addressId];
+                    holder.changesInWindow = 0;
+                    holder.lastTransmittedValue = holder.currentValue;
+                    holder.valueWithGreatestDeltaSinceLastTransmittedValue = holder.currentValue;
+                    _addressIdsWithNewValue.Remove(addressId);
+                    L_downgradedAddressIdsToValue.Add(addressId, holder.currentValue);
+                }
+
+                var packet = BuildUpdatedVariablesPacketOrNull(L_downgradedAddressIdsToValue, _state.transmissionDeltaSeconds);
+                if (packet != null)
+                {
+                    _state.transmitter.NetworkMessageSend(packet, MainDeliveryMethod);
+                    if (PrintDebug) HVRLogging.ProtocolDebug($"(Update) Sending the values of downgraded variables (at T={Time.time:0.00}).");
+                }
+            }
+
+            private void RebuildHighFrequencyBuffer()
+            {
+                _highFrequencyBytes = new byte[HighFrequencyHeaderBytes + _highFrequencyLayout.AddressIds.Count];
+                _highFrequencyBytes[0] = AvatarMessageProcessing.NewNet_WearerSubmitsUpdatedHighFrequencyVariables;
+                _highFrequencyBytes[1] = _highFrequencyLayout.Version;
+            }
+
+            private byte[] BuildUpgradePacket()
             {
                 if (PrintDebug) HVRLogging.ProtocolDebug("(BuildUpgradePacket) Building an UpgradeFloatToHighFrequency packet.");
 
                 return new HVRPacket_UpgradeFloatToHighFrequency
                 {
-                    items = addressIdsToUpgrade.Select(addressId =>
+                    layoutVersion = _highFrequencyLayout.Version,
+                    items = _highFrequencyLayout.AddressIds.Select(addressId =>
                     {
                         var holder = _addressIdToHolder[addressId];
                         return new HVRPacket_UpgradeFloatToHighFrequency.Inner_Item
@@ -407,6 +491,17 @@ namespace HVR.Basis.Comms
                             max = holder.variable.max,
                         };
                     }).ToList()
+                }.Serialize(_needsUshortAddresses);
+            }
+
+            private byte[] BuildDowngradePacket()
+            {
+                if (PrintDebug) HVRLogging.ProtocolDebug("(BuildDowngradePacket) Building a DowngradeFloatToLowFrequency packet.");
+
+                return new HVRPacket_DowngradeFloatToLowFrequency
+                {
+                    layoutVersion = _highFrequencyLayout.PendingVersion,
+                    networkIds = _highFrequencyLayout.PendingAddressIds.Select(addressId => _addressIdToHolder[addressId].networkId).ToList()
                 }.Serialize(_needsUshortAddresses);
             }
 
@@ -430,7 +525,7 @@ namespace HVR.Basis.Comms
 
                 foreach (var (addressId, value) in addressIdsToValueToTransmit)
                 {
-                    if (_highFrequencyAddressIdsHashSet.Contains(addressId)) continue;
+                    if (_highFrequencyLayout.Contains(addressId)) continue;
 
                     var networkId = _addressIdToHolder[addressId].networkId;
                     if (value is float f)
@@ -564,6 +659,7 @@ namespace HVR.Basis.Comms
                 public object valueWithGreatestDeltaSinceLastTransmittedValue;
                 public double windowStartTime;
                 public int changesInWindow;
+                public double lastChangeTime;
             }
         }
 
@@ -574,8 +670,13 @@ namespace HVR.Basis.Comms
             private readonly HVRVariableNetworking _state;
             internal readonly Dictionary<int, HVRVariableHolder> _addressIdToHolder = new();
             private readonly Dictionary<ushort, int> _networkIdToAddressId = new();
-            private readonly List<HVRVariableHighFrequency> _upgradedToHighFrequencyInOrder = new();
-            private readonly HashSet<ushort> _upgradedHighFrequencyNetworkIds = new();
+            // How many versions of the high frequency layout are remembered, for frames which arrive late.
+            private const int RetainedLayoutVersions = 4;
+            private readonly Dictionary<byte, ushort[]> _highFrequencyLayouts = new();
+            private readonly Dictionary<ushort, HVRVariableHighFrequency> _highFrequencyRanges = new();
+            private readonly HashSet<ushort> _latestLayoutNetworkIds = new();
+            // Variables which were high frequency, and whose value has since arrived through the reliable channel.
+            private readonly HashSet<ushort> _downgradedNetworkIds = new();
 
             // Unknown high-frequency network IDs already reported, so a protocol-mismatched remote
             // is logged once per ID instead of every packet (which would spam the log at the send rate).
@@ -602,8 +703,44 @@ namespace HVR.Basis.Comms
                 }
             }
 
+            private void StoreLayout(byte layoutVersion, ushort[] networkIds)
+            {
+                _highFrequencyLayouts[layoutVersion] = networkIds;
+                // The version wraps around, so old layouts must be forgotten before their number comes back.
+                _highFrequencyLayouts.Remove(unchecked((byte)(layoutVersion - RetainedLayoutVersions)));
+
+                _latestLayoutNetworkIds.Clear();
+                _latestLayoutNetworkIds.UnionWith(networkIds);
+                _downgradedNetworkIds.ExceptWith(networkIds);
+            }
+
+            /// The wearer only sends a high frequency variable through the reliable channel once it has downgraded it. When that
+            /// happens, nothing left over from the high frequency channel may override the value, or be interpolated from.
+            private void CompleteDowngradeIfNecessary(int addressId)
+            {
+                var networkId = _addressIdToHolder[addressId].networkId;
+                if (_latestLayoutNetworkIds.Contains(networkId) || !_highFrequencyRanges.ContainsKey(networkId)) return;
+                if (!_downgradedNetworkIds.Add(networkId)) return;
+
+                _lowFrequencyInterpolator.Forget(addressId);
+                _highFrequencyInterpolator.Forget(addressId);
+                _submitGates.Remove(addressId);
+            }
+
+            private bool TryResolveAddress(HVRVariableHighFrequency highFrequency)
+            {
+                if (highFrequency.addressResolved) return true;
+                if (!_networkIdToAddressId.TryGetValue(highFrequency.networkId, out var addressId)) return false;
+
+                highFrequency.addressId = addressId;
+                highFrequency.addressResolved = true;
+                return true;
+            }
+
             private void WhenDataReceived(int addressId, float currentValue)
             {
+                CompleteDowngradeIfNecessary(addressId);
+
                 if (PrintDebug) HVRLogging.ProtocolDebug($"Received data for address {HVRAddress.ResolveKnownAddressFromId(addressId)} with value {currentValue}.");
 
                 // TODO: IF APPLICABLE (address doesn't have a "no delay" flag + controls need to be able to define if it uses network interpolation), then:
@@ -833,7 +970,7 @@ namespace HVR.Basis.Comms
                     }
                     case AvatarMessageProcessing.NewNet_WearerSubmitsUpdatedHighFrequencyVariables:
                     {
-                        if (data.Count < 2)
+                        if (data.Count < HighFrequencyHeaderBytes)
                         {
                             HVRLogging.ProtocolError("Packet for UpdatedHighFrequencyVariables is below expected size.");
                             return;
@@ -841,30 +978,38 @@ namespace HVR.Basis.Comms
 
                         // This runs at the send rate for every remote, so it is parsed straight off the segment with no packet object.
                         var buffer = data.Array;
-                        var valuesOffset = data.Offset + 2;
-                        var snapshot = _highFrequencyInterpolator.RentSnapshot();
-                        snapshot.deltaTime = buffer[data.Offset + 1] * DeltaLocalIntToSeconds;
+                        var layoutVersion = buffer[data.Offset + 1];
+                        var valuesOffset = data.Offset + HighFrequencyHeaderBytes;
 
-                        var valueCount = data.Count - 2;
-                        if (valueCount > _upgradedToHighFrequencyInOrder.Count) valueCount = _upgradedToHighFrequencyInOrder.Count;
-                        for (var index = 0; index < valueCount; index++)
+                        // This channel is not ordered with the reliable one: a frame can arrive before the packet announcing
+                        // its layout, or long after that layout was retired. Without the layout, it cannot be read.
+                        if (!_highFrequencyLayouts.TryGetValue(layoutVersion, out var layout))
                         {
-                            var highFrequency = _upgradedToHighFrequencyInOrder[index];
-                            if (!highFrequency.addressResolved)
+                            if (PrintDebug) HVRLogging.ProtocolDebug($"(OnPacketReceived) Ignoring high frequency values for unknown layout version {layoutVersion}.");
+                            return;
+                        }
+                        if (data.Count - HighFrequencyHeaderBytes != layout.Length)
+                        {
+                            if (PrintDebug) HVRLogging.ProtocolDebug($"(OnPacketReceived) Ignoring high frequency values which do not match the size of layout version {layoutVersion}.");
+                            return;
+                        }
+
+                        var snapshot = _highFrequencyInterpolator.RentSnapshot();
+                        snapshot.deltaTime = buffer[data.Offset + 2] * DeltaLocalIntToSeconds;
+
+                        for (var index = 0; index < layout.Length; index++)
+                        {
+                            var networkId = layout[index];
+                            // An older layout may still contain a variable which has since been downgraded.
+                            if (_downgradedNetworkIds.Contains(networkId)) continue;
+
+                            if (!_highFrequencyRanges.TryGetValue(networkId, out var highFrequency) || !TryResolveAddress(highFrequency))
                             {
-                                if (_networkIdToAddressId.TryGetValue(highFrequency.networkId, out var addressId))
+                                if (PrintUnknownHighFrequencyEveryFrame || _reportedUnknownHighFrequencyNetworkIds.Add(networkId))
                                 {
-                                    highFrequency.addressId = addressId;
-                                    highFrequency.addressResolved = true;
+                                    HVRLogging.ProtocolWarning($"Network ID {networkId} is not known. High frequency value will be ignored.");
                                 }
-                                else
-                                {
-                                    if (PrintUnknownHighFrequencyEveryFrame || _reportedUnknownHighFrequencyNetworkIds.Add(highFrequency.networkId))
-                                    {
-                                        HVRLogging.ProtocolWarning($"Network ID {highFrequency.networkId} is not known. High frequency value will be ignored.");
-                                    }
-                                    continue;
-                                }
+                                continue;
                             }
                             snapshot.addressIdsToValues[highFrequency.addressId] = DecodeFloat(buffer[valuesOffset + index], highFrequency);
                         }
@@ -881,35 +1026,36 @@ namespace HVR.Basis.Comms
                         }
 
                         if (PrintDebug) HVRLogging.ProtocolDebug($"(Update) Received UpgradeFloatToHighFrequencyPacket (at T={Time.time:0.00}).");
-                        var newlyAdded = packet.items.Select(item => new HVRVariableHighFrequency
+                        foreach (var item in packet.items)
                         {
-                            networkId = item.networkId,
-                            min = item.min,
-                            max = item.max,
-                            inverseRange = 1f / (Mathf.Approximately(-item.min, item.max) ? EncodingRange : FullRange),
-                        }).ToList();
-                        foreach (var highFrequency in newlyAdded)
-                        {
-                            if (!_networkIdToAddressId.TryGetValue(highFrequency.networkId, out var addressId))
+                            _highFrequencyRanges[item.networkId] = new HVRVariableHighFrequency
                             {
-                                if (PrintUnknownHighFrequencyEveryFrame || _reportedUnknownHighFrequencyNetworkIds.Add(highFrequency.networkId))
-                                {
-                                    HVRLogging.ProtocolWarning($"Network ID {highFrequency.networkId} is not known. Reading from the server reduction will be mangled.");
-                                }
-                                continue;
+                                networkId = item.networkId,
+                                min = item.min,
+                                max = item.max,
+                                inverseRange = 1f / (Mathf.Approximately(-item.min, item.max) ? EncodingRange : FullRange),
+                            };
+                            if (_networkIdToAddressId.TryGetValue(item.networkId, out var addressId))
+                            {
+                                _addressIdToHolder[addressId].variable.min = item.min;
+                                _addressIdToHolder[addressId].variable.max = item.max;
+                                _submitGates.Remove(addressId);
                             }
+                        }
+                        StoreLayout(packet.layoutVersion, packet.items.Select(item => item.networkId).ToArray());
 
-                            _addressIdToHolder[addressId].variable.min = highFrequency.min;
-                            _addressIdToHolder[addressId].variable.max = highFrequency.max;
-                            _submitGates.Remove(addressId);
-                        }
-                        foreach (var highFrequency in newlyAdded)
+                        break;
+                    }
+                    case AvatarMessageProcessing.NewNet_WearerDowngradesFloatToLowFrequency:
+                    {
+                        if (!HVRPacket_DowngradeFloatToLowFrequency.TryDeserialize(_needsUshortAddresses, data, out var packet))
                         {
-                            if (_upgradedHighFrequencyNetworkIds.Add(highFrequency.networkId))
-                            {
-                                _upgradedToHighFrequencyInOrder.Add(highFrequency);
-                            }
+                            HVRLogging.ProtocolError("Failed to deserialize DowngradeFloatToLowFrequency packet.");
+                            return;
                         }
+
+                        if (PrintDebug) HVRLogging.ProtocolDebug($"(Update) Received DowngradeFloatToLowFrequencyPacket (at T={Time.time:0.00}).");
+                        StoreLayout(packet.layoutVersion, packet.networkIds.ToArray());
 
                         break;
                     }
@@ -1025,6 +1171,88 @@ namespace HVR.Basis.Comms
                 public ushort networkId;
                 public object currentValue;
             }
+        }
+    }
+
+    internal enum HVRDowngradeStep
+    {
+        None,
+        /// The pending layout must be announced to the remotes. The current layout stays in use.
+        Announce,
+        /// The pending layout is now the current one.
+        Commit,
+    }
+
+    /// Wearer side: which variables are in the high frequency packet, in which order, and when they leave it.
+    internal class HVRHighFrequencyLayout
+    {
+        public const double IdleSecondsBeforeDowngrade = 60;
+        public const double ScheduleDelaySeconds = 30;
+        public const double CommitDelaySeconds = 5;
+
+        private List<int> _addressIds = new();
+        private readonly HashSet<int> _addressIdsHashSet = new();
+        private List<int> _pendingAddressIds;
+        private double? _announceTime;
+        private double _commitTime;
+
+        public IReadOnlyList<int> AddressIds => _addressIds;
+        public IReadOnlyList<int> PendingAddressIds => _pendingAddressIds;
+        public bool IsDowngradePending => _pendingAddressIds != null;
+        public byte Version { get; private set; }
+        public byte PendingVersion => unchecked((byte)(Version + 1));
+
+        public bool Contains(int addressId) => _addressIdsHashSet.Contains(addressId);
+
+        public void Upgrade(IReadOnlyList<int> addressIds)
+        {
+            if (IsDowngradePending) throw new InvalidOperationException("Broke assumption: Cannot upgrade variables while a downgrade is pending.");
+
+            _addressIds.AddRange(addressIds);
+            _addressIdsHashSet.UnionWith(addressIds);
+            Version = PendingVersion;
+        }
+
+        /// On Commit, removedAddressIds is filled with the variables which have left the layout.
+        public HVRDowngradeStep Advance(double time, Func<int, double> lastChangeTimeOf, List<int> removedAddressIds)
+        {
+            if (IsDowngradePending)
+            {
+                if (time < _commitTime) return HVRDowngradeStep.None;
+
+                removedAddressIds.Clear();
+                removedAddressIds.AddRange(_addressIds.Except(_pendingAddressIds));
+                _addressIds = _pendingAddressIds;
+                _addressIdsHashSet.ExceptWith(removedAddressIds);
+                _pendingAddressIds = null;
+                Version = PendingVersion;
+                return HVRDowngradeStep.Commit;
+            }
+
+            if (_announceTime == null)
+            {
+                foreach (var addressId in _addressIds)
+                {
+                    if (IsIdle(addressId))
+                    {
+                        _announceTime = time + ScheduleDelaySeconds;
+                        break;
+                    }
+                }
+                return HVRDowngradeStep.None;
+            }
+
+            if (time < _announceTime) return HVRDowngradeStep.None;
+
+            _announceTime = null;
+            var remaining = _addressIds.Where(addressId => !IsIdle(addressId)).ToList();
+            if (remaining.Count == _addressIds.Count) return HVRDowngradeStep.None;
+
+            _pendingAddressIds = remaining;
+            _commitTime = time + CommitDelaySeconds;
+            return HVRDowngradeStep.Announce;
+
+            bool IsIdle(int addressId) => time - lastChangeTimeOf(addressId) >= IdleSecondsBeforeDowngrade;
         }
     }
 

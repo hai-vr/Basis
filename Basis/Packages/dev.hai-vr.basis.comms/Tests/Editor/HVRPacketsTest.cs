@@ -223,6 +223,7 @@ namespace HVR.Basis.Comms.Tests
             // Given
             var input = new HVRPacket_UpgradeFloatToHighFrequency
             {
+                layoutVersion = 7,
                 items = new List<HVRPacket_UpgradeFloatToHighFrequency.Inner_Item>
                 {
                     new() { networkId = 100, min = 0f, max = 1f },
@@ -237,6 +238,7 @@ namespace HVR.Basis.Comms.Tests
             // Then
             Assert.IsTrue(success);
             Assert.AreEqual(input.packetType, resultDeserialized.packetType);
+            Assert.AreEqual(input.layoutVersion, resultDeserialized.layoutVersion);
             Assert.AreEqual(input.items.Count, resultDeserialized.items.Count);
             for (var i = 0; i < input.items.Count; i++)
             {
@@ -252,6 +254,7 @@ namespace HVR.Basis.Comms.Tests
             // Given
             var input = new HVRPacket_DowngradeFloatToLowFrequency
             {
+                layoutVersion = 255,
                 networkIds = new List<ushort> { 123, 234, 251 }
             };
 
@@ -262,6 +265,7 @@ namespace HVR.Basis.Comms.Tests
             // Then
             Assert.IsTrue(success);
             Assert.AreEqual(input.packetType, resultDeserialized.packetType);
+            Assert.AreEqual(input.layoutVersion, resultDeserialized.layoutVersion);
             Assert.AreEqual(input.networkIds.Count, resultDeserialized.networkIds.Count);
             for (var i = 0; i < input.networkIds.Count; i++)
             {
