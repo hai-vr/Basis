@@ -192,6 +192,69 @@ namespace HVR.Vixxy.Editor
             return slot;
         }
 
+        /// The tri-state look of a toggle choice, read only: empty (off), tick (on), cyan diagonal (opacity below one half).
+        internal static VisualElement ReadOnlyTriState(bool value, float opacity)
+        {
+            var slot = SquareSlot(opacity < 0.5f ? SquareLook.Slash : value ? SquareLook.Checked : SquareLook.Empty);
+            slot.name = "choice-square";
+            slot.tooltip = $"{(value ? "On" : "Off")}, opacity {opacity:0.##}";
+            return slot;
+        }
+
+        /// A read-only property value in a fixed column: the value as text, or, when the choice has no opacity (it lets what is
+        /// under it through), the cyan outline with the diagonal, as for toggles.
+        internal static VisualElement ReadOnlyValueCell(string value, float opacity)
+        {
+            VisualElement cell;
+            if (opacity <= 0f)
+            {
+                cell = SquareSlot(SquareLook.Slash);
+            }
+            else
+            {
+                cell = new VisualElement();
+                cell.style.alignItems = Align.Center;
+                cell.style.justifyContent = Justify.Center;
+                var label = new Label(value) { name = "choice-value" };
+                label.style.unityTextAlign = TextAnchor.MiddleCenter;
+                label.style.overflow = Overflow.Hidden;
+                label.style.textOverflow = TextOverflow.Ellipsis;
+                label.style.maxWidth = Length.Percent(100);
+                label.style.paddingLeft = label.style.paddingRight = 0;
+                label.style.marginLeft = label.style.marginRight = 0;
+                if (opacity < 1f) label.style.opacity = 0.5f + 0.5f * opacity;
+                cell.Add(label);
+            }
+            cell.name = "choice-value-cell";
+            cell.tooltip = $"{value}, opacity {opacity:0.##}";
+            return cell;
+        }
+
+        /// A red square around a choice cell: the choice the control is at now. Inside it, the cell keeps its own outline (e.g. green).
+        internal static VisualElement RedSquare(VisualElement cell, float width)
+        {
+            var frame = new VisualElement { name = "current-choice" };
+            frame.style.width = width;
+            frame.style.minWidth = width;
+            frame.style.maxWidth = width;
+            frame.style.alignItems = Align.Center;
+            frame.style.justifyContent = Justify.Center;
+            frame.style.borderTopWidth = frame.style.borderBottomWidth = frame.style.borderLeftWidth = frame.style.borderRightWidth = 1;
+            frame.style.borderTopColor = frame.style.borderBottomColor = frame.style.borderLeftColor = frame.style.borderRightColor = new Color(0.95f, 0.2f, 0.2f, 1f);
+            frame.tooltip = "The current choice";
+            cell.style.width = cell.style.minWidth = cell.style.maxWidth = width - 2;
+            frame.Add(cell);
+            return frame;
+        }
+
+        /// A 1 px green outline, for the checkbox that is the default of a control.
+        internal static void GreenOutline(VisualElement element)
+        {
+            element.style.borderTopWidth = element.style.borderBottomWidth = element.style.borderLeftWidth = element.style.borderRightWidth = 1;
+            element.style.borderTopColor = element.style.borderBottomColor = element.style.borderLeftColor = element.style.borderRightColor = new Color(0.2f, 0.85f, 0.3f, 1f);
+            element.style.borderTopLeftRadius = element.style.borderTopRightRadius = element.style.borderBottomLeftRadius = element.style.borderBottomRightRadius = 2;
+        }
+
         /// Grows or shrinks the opacities to one per choice. Unity copies the last value when an array grows, so the new ones are set to 0.
         internal static void EnsureOpacities(SerializedObject serializedObject, SerializedProperty opacitiesSp, int count)
         {

@@ -26,7 +26,7 @@ namespace HVR.Vixxy
         public HVRVixxyControl Control => control;
         public HVRVixxyControlPresentation Presentation => presentation;
 
-        private bool TryResolveActualControl(out HVRVixxyControl result)
+        internal bool TryResolveActualControl(out HVRVixxyControl result)
         {
             var controlsOnThis = GetComponents<HVRVixxyControl>(); // This may return 0 elements.
             if (controlsOnThis.Length == 1)

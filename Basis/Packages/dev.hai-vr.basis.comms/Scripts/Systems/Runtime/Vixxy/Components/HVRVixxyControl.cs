@@ -62,6 +62,8 @@ namespace HVR.Vixxy
         internal float _previousValue;
         internal float _objectiveValue;
         internal float _actuatedValue;
+        /// The value the control acts with now (in play mode, once initialized).
+        internal float ActuatedValue => _actuatedValue;
 
         // Component condition: while it overrides this control, the value of the address is kept aside and does not act.
         private bool _isConditionOverridingThis;

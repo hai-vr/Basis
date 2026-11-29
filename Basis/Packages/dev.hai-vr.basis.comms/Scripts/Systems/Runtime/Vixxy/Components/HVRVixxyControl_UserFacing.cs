@@ -121,6 +121,8 @@ namespace HVR.Vixxy
         }
 
         [NonSerialized] internal ControlLayer Layer; // Layer in the BasisLayeredControl of the avatar, once baked and registered
+        /// The value the toggled component had before any layer applied (null until registered).
+        internal object InitialValueOrNull => Layer != null && !Layer.IsReleased ? Layer.InitialValue : null;
         [NonSerialized] internal bool IsApplicable;
         [NonSerialized] internal HVRVixxyActivationBakeResult BakeResult = HVRVixxyActivationBakeResult.WasNotEvaluated;
     }
@@ -347,6 +349,17 @@ namespace HVR.Vixxy
         [NonSerialized] internal int MaterialIndex; // only relevant if HVRKindMarker is MaterialSwapAccess
         [NonSerialized] internal PropertyInfo TPropertyIfMarkedAsTPropertyAccess; // null if HVRKindMarker is not PropertyAccess
         [NonSerialized] internal List<ControlLayer> Layers; // One per FoundComponents entry, same order; null until baked and registered
+
+        /// The value this property had on that object before any layer applied (null until registered, or if the object is not one of its own).
+        internal object InitialValueOrNull(GameObject go)
+        {
+            if (Layers == null || FoundComponents == null) return null;
+            for (var i = 0; i < FoundComponents.Count && i < Layers.Count; i++)
+            {
+                if (FoundComponents[i] != null && FoundComponents[i].gameObject == go && Layers[i] != null && !Layers[i].IsReleased) return Layers[i].InitialValue;
+            }
+            return null;
+        }
 
         public virtual bool ValidateBasedOnNumberOfChoices(int actualNumberOfChoices) => true;
         public virtual void PruneArrays(int actualNumberOfChoices) {}
