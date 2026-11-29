@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using HVR.Basis.Comms;
 using HVR.Basis.Comms.HVRUtility;
+using Basis.Scripts.LayeredControl;
 #if HVR_VIXXY_IS_IN_BASIS
 using Basis.Scripts.BasisSdk;
 #endif
@@ -27,6 +28,19 @@ namespace HVR.Vixxy
     [AutoStaticsCleanup]
     public partial class HVRVixxyControl : MonoBehaviour, IHVRVixxyActuator, IHVRInitializable
     {
+        /// A material swap is a property of a renderer with a Material value, named like Unity's serialized path of a material slot:
+        /// m_Materials.Array.data[2] is the third slot.
+        internal const string MaterialSwapPrefix = "m_Materials.Array.data[";
+
+        internal static bool TryParseMaterialSwap(HVRVixxyPropertyBase property, out int slot)
+        {
+            slot = -1;
+            if (property.variant != HVRVixxyPropertyVariant.Standard) return false;
+            var name = property.propertyName;
+            if (name == null || !name.StartsWith(MaterialSwapPrefix) || !name.EndsWith("]")) return false;
+            return int.TryParse(name.Substring(MaterialSwapPrefix.Length, name.Length - MaterialSwapPrefix.Length - 1), out slot);
+        }
+
         // Licensing notes:
         // Portions of the code below originally comes from portions of a proprietary software that I (Haï~) am the author of,
         // and is notably used in "Vixen" (2023-2024).
@@ -41,6 +55,10 @@ namespace HVR.Vixxy
         private Transform _context;
         private HVRActuatorRegistrationToken _registeredActuator;
 
+        // Layers: every property and activation of this control is a layer of the avatar's BasisLayeredControl, with the priority below.
+        private BasisLayeredControl _layered;
+        private static readonly ControlledAccessor[] ToggleAccessor = { new ControlledAccessor { type = ControlledAccessorType.Toggle } };
+
         internal float _previousValue;
         internal float _objectiveValue;
         internal float _actuatedValue;
@@ -52,7 +70,6 @@ namespace HVR.Vixxy
         [NonSerialized] internal bool IsInitialized;
         [NonSerialized] internal bool WasAvatarReadyApplied;
         [NonSerialized] internal bool IsWearer;
-        [NonSerialized] internal bool AlsoExecutesWhenDisabled;
         [NonSerialized] internal List<int> ChoiceIndexOrderedByValue;
         [NonSerialized] internal float MinimumValue;
         [NonSerialized] internal float MaximumValue;
@@ -101,6 +118,9 @@ namespace HVR.Vixxy
             orchestrator = VixxySetup.EnsureInitialized(this, isWearer);
             _context = orchestrator.Context();
 
+            // The orchestrator sits inside the avatar (or is the scene's own), so this is the avatar's BasisLayeredControl.
+            _layered = BasisLayeredControl.GetOrCreate(orchestrator);
+
             Address = CalculateAddress();
             AddressId = HVRAddress.AddressToId(Address);
 
@@ -114,8 +134,6 @@ namespace HVR.Vixxy
             InterpolateFromChoiceApplies = false;
             InterpolateFromChoice = 0;
             InterpolateFromChoiceAmount01 = 0f;
-
-            AlsoExecutesWhenDisabled = !onlyExecuteWhenEnabled;
 
             Networked = networked && !HVRAddress.IsSystemAddressName(Address) && !orchestrator.IsMeasurementAddress(AddressId);
             NetworkingType = Networked ? advancedNetworking : HVRVixxyNetworkingType.Automatic;
@@ -165,20 +183,20 @@ namespace HVR.Vixxy
             _variableStore = _avatarComms != null ? _avatarComms.VariableStore : AcquisitionService.SceneInstance.VariableStore;
 
             IsInitialized = true;
-            if (isActiveAndEnabled || AlsoExecutesWhenDisabled)
-            {
-                _variableStore.SubmitOrDefineDefaultValue(AddressId, defaultValue);
+            // The control runs whatever its own enabled state, or the active state of its GameObject and its parents: a toggle control
+            // can sit inside the hierarchy it turns off.
+            _variableStore.SubmitOrDefineDefaultValue(AddressId, defaultValue);
 
-                _registeredActuator = orchestrator.RegisterActuator(AddressId, this, OnImplicitAddressUpdated);
-                _objectiveValue = defaultValue;
-                if (Filters.Count == 0)
-                {
-                    _actuatedValue = defaultValue;
-                }
-                else
-                {
-                    PrimeFilters();
-                }
+            _registeredActuator = orchestrator.RegisterActuator(AddressId, this, OnImplicitAddressUpdated);
+            _previousValue = HVR_VixxyUtil.BogusInitializationNumber; // The first value received always goes through, even if it is 0.
+            _objectiveValue = defaultValue;
+            if (Filters.Count == 0)
+            {
+                _actuatedValue = defaultValue;
+            }
+            else
+            {
+                PrimeFilters();
             }
         }
 
@@ -218,10 +236,12 @@ namespace HVR.Vixxy
         {
             if (!IsInitialized) return;
 
-            if (_registeredActuator != null && AlsoExecutesWhenDisabled)
+            if (_registeredActuator != null)
             {
                 orchestrator.UnregisterActuator(_registeredActuator);
+                _registeredActuator = null;
             }
+            ReleaseAllLayers();
         }
 
         private void ApplyAvatarReady(bool isWearer)
@@ -260,6 +280,7 @@ namespace HVR.Vixxy
 
         private void BakeControlSubjectsAndActivationsForRuntime()
         {
+            ReleaseAllLayers(); // Live edits bake again.
             {
                 var choiceList = choices.ToList();
                 ChoiceIndexOrderedByValue = choiceList
@@ -278,6 +299,7 @@ namespace HVR.Vixxy
                 {
                     Array.Resize(ref activation.choices, ActualNumberOfChoices);
                 }
+                activation.EnsureOpacityCount(ActualNumberOfChoices);
                 if (activation.component == null)
                 {
                     activation.IsApplicable = false;
@@ -327,7 +349,6 @@ namespace HVR.Vixxy
                 }
 
                 var isAnyPropertyApplicable = false;
-                var isAnyPropertyDependentOnMaterialPropertyBlock = false;
 
                 for (var index = 0; index < subject.properties.Count; index++)
                 {
@@ -348,26 +369,22 @@ namespace HVR.Vixxy
                     property.BakeResult = bakeResult;
 
                     isAnyPropertyApplicable |= isApplicable;
-                    if (isApplicable && property.KindMarker == HVRKindMarker.AffectsMaterialPropertyBlock)
-                    {
-                        isAnyPropertyDependentOnMaterialPropertyBlock = true;
-                    }
-                }
-
-                if (isAnyPropertyDependentOnMaterialPropertyBlock)
-                {
-                    foreach (var bakedObject in subject.BakedObjects)
-                    {
-                        orchestrator.RequireMaterialPropertyBlock(bakedObject);
-                    }
                 }
 
                 subject.IsApplicable = isAnyPropertyApplicable;
                 subject.BakeResult = isAnyPropertyApplicable ? HVRVixxySubjectsBakeResult.Success : HVRVixxySubjectsBakeResult.NoPropertyIsApplicable;
             }
+
+            RegisterLayers();
         }
 
         private static void BakeSubjectAffectedObjects(HVRVixxySubject subject, Transform context)
+        {
+            subject.BakedObjects = ResolveSubjectObjects(subject, context);
+        }
+
+        /// The objects a subject designates. Has no side effect, so the editor can use it too.
+        internal static List<GameObject> ResolveSubjectObjects(HVRVixxySubject subject, Transform context)
         {
             var bakedObjects = new List<GameObject>();
 
@@ -375,15 +392,15 @@ namespace HVR.Vixxy
             {
                 case HVRVixxySelection.Normal:
                 {
-                    bakedObjects.AddRange(subject.targets);
+                    if (subject.targets != null) bakedObjects.AddRange(subject.targets);
                     break;
                 }
                 case HVRVixxySelection.RecursiveSearch:
                 {
                     // TODO: Prevent out-of-context searches
 
-                    var exceptions = subject.exceptions.Where(o => o != null).ToHashSet();
-                    foreach (var childrenRoot in subject.childrenOf)
+                    var exceptions = (subject.exceptions ?? Array.Empty<GameObject>()).Where(o => o != null).ToHashSet();
+                    foreach (var childrenRoot in subject.childrenOf ?? Array.Empty<GameObject>())
                     {
                         if (childrenRoot != null) // UGC rule.
                         {
@@ -401,7 +418,7 @@ namespace HVR.Vixxy
                 }
                 case HVRVixxySelection.Everything:
                 {
-                    var exceptions = subject.exceptions.Where(o => o != null).ToHashSet();
+                    var exceptions = (subject.exceptions ?? Array.Empty<GameObject>()).Where(o => o != null).ToHashSet();
                     var allTransforms = context.GetComponentsInChildren<Transform>(true);
                     foreach (var t in allTransforms)
                     {
@@ -418,7 +435,7 @@ namespace HVR.Vixxy
 
             HVR_VixxyUtil.RemoveDestroyedFromList(bakedObjects); // Following the UGC rule; see class header.
 
-            subject.BakedObjects = bakedObjects;
+            return bakedObjects;
         }
 
         private HVRVixxyPropertyBakeResult BakeProperty(HVRVixxyPropertyBase property, HVRVixxySubject subject)
@@ -432,8 +449,12 @@ namespace HVR.Vixxy
                 return HVRVixxyPropertyBakeResult.InconsistentNumberOfChoices;
             }
 
+            property.EnsureOpacityCount(ActualNumberOfChoices);
+
             var affectsMaterialPropertyBlock = property.variant == HVRVixxyPropertyVariant.MaterialProperty;
             var affectsBlendShape = property.variant == HVRVixxyPropertyVariant.BlendShape;
+            var affectsMaterialSwap = property.variant == HVRVixxyPropertyVariant.Standard
+                                      && property.propertyName != null && property.propertyName.StartsWith(MaterialSwapPrefix);
 
             // UGC: Detect misconfiguration oddities
             if (affectsMaterialPropertyBlock && !typeof(Renderer).IsAssignableFrom(foundType))
@@ -443,6 +464,19 @@ namespace HVR.Vixxy
             if (affectsBlendShape && foundType != typeof(SkinnedMeshRenderer))
             {
                 return HVRVixxyPropertyBakeResult.BlendShapeCanOnlyBeUsedOnSkinnedMeshRenderers;
+            }
+
+            if (affectsMaterialSwap && !typeof(Renderer).IsAssignableFrom(foundType))
+            {
+                return HVRVixxyPropertyBakeResult.MaterialSwapCanOnlyBeUsedOnRenderers;
+            }
+            if (affectsMaterialSwap && property is not HVRVixxyPropertyMaterial)
+            {
+                return HVRVixxyPropertyBakeResult.MaterialSwapCanOnlyBeUsedWithMaterialType;
+            }
+            if (affectsMaterialSwap && !TryParseMaterialSwap(property, out _))
+            {
+                return HVRVixxyPropertyBakeResult.MaterialSwapIndexIsNotParseable;
             }
 
             var useSkinnedMeshRendererLeniency = affectsMaterialPropertyBlock && (foundType == typeof(SkinnedMeshRenderer) || foundType == typeof(MeshRenderer));
@@ -468,7 +502,6 @@ namespace HVR.Vixxy
 
             if (affectsMaterialPropertyBlock)
             {
-                property.ShaderMaterialProperty = Shader.PropertyToID(property.propertyName);
                 property.KindMarker = HVRKindMarker.AffectsMaterialPropertyBlock;
             }
             else if (affectsBlendShape)
@@ -505,7 +538,18 @@ namespace HVR.Vixxy
                 if (foundComponents.Count == 0) return HVRVixxyPropertyBakeResult.NoSkinnedMeshRendererHasThisBlendShape;
 
                 property.KindMarker = HVRKindMarker.BlendShape;
-                property.SmrToBlendshapeIndex = smrToIndex;
+            }
+            else if (affectsMaterialSwap)
+            {
+                TryParseMaterialSwap(property, out var slot);
+                if (slot < 0) return HVRVixxyPropertyBakeResult.MaterialSwapIsOutOfBounds;
+
+                // Only the renderers that have that slot take part.
+                foundComponents.RemoveAll(component => ((Renderer)component).sharedMaterials.Length <= slot);
+                if (foundComponents.Count == 0) return HVRVixxyPropertyBakeResult.MaterialSwapIsOutOfBounds;
+
+                property.MaterialIndex = slot;
+                property.KindMarker = HVRKindMarker.MaterialSwapAccess;
             }
             else
             {
@@ -548,29 +592,6 @@ namespace HVR.Vixxy
             return HVRVixxyPropertyBakeResult.Success;
         }
 
-        private void OnEnable()
-        {
-            // If this was true, we have already enabled this in OnHVRAvatarReady.
-            if (AlsoExecutesWhenDisabled) return;
-
-            _previousValue = HVR_VixxyUtil.BogusInitializationNumber;
-            if (IsInitialized && _registeredActuator == null)
-            {
-                _registeredActuator = orchestrator.RegisterActuator(AddressId, this, OnImplicitAddressUpdated);
-            }
-        }
-
-        private void OnDisable()
-        {
-            if (AlsoExecutesWhenDisabled) return;
-
-            if (IsInitialized)
-            {
-                orchestrator.UnregisterActuator(_registeredActuator);
-            }
-            _registeredActuator = null;
-        }
-
         private void OnImplicitAddressUpdated(float value)
         {
             // It's good to do this, because:
@@ -583,14 +604,19 @@ namespace HVR.Vixxy
             // This function can be called multiple times with the same value (e.g. values submitted by an external program).
             // Only proceed if there's a substantial change.
             if (Mathf.Approximately(value, _previousValue)) return;
+            ReevaluateObjectives(value);
+
+            orchestrator.PassAddressUpdated(AddressId);
+        }
+
+        private void ReevaluateObjectives(float value)
+        {
             _previousValue = value;
             _objectiveValue = value;
             if (Filters.Count == 0)
             {
                 _actuatedValue = _objectiveValue;
             }
-
-            orchestrator.PassAddressUpdated(AddressId);
         }
 
         public bool HasFilters()
@@ -644,290 +670,291 @@ namespace HVR.Vixxy
 
         public void Actuate()
         {
-            if (!HasMoreThanTwoChoices)
+            ResolveChoices(_actuatedValue, out var inactiveIndex, out var activeIndex, out var amount01, out var isTwoChoices, out var isExactChoice);
+
+            // Opacity rules (user design, 2026-11-21): every toggle and property uses the opacities the user set per choice (1 by default), and
+            // nothing else. A layer whose opacity is 0 is ignored whatever its value, so then only the opacity is set.
+
+            foreach (var activation in activations)
             {
-                // FIXME: We really need to figure out how actuators sample values from their dependents.
-                var linear01 = Mathf.InverseLerp(choices[HVRVixxyPropertyBase.InactiveIndex].value, choices[HVRVixxyPropertyBase.ActiveIndex].value, _actuatedValue);
-                var active01 = linear01;
-                ActuateActivations(active01);
-                ActuateSubjects(active01, HVRVixxyPropertyBase.InactiveIndex, HVRVixxyPropertyBase.ActiveIndex);
-            }
-            else
-            {
-                if (!InterpolateFromChoiceApplies)
+                if (!activation.IsApplicable || activation.Layer == null) continue;
+
+                // A control only decides the objects that have an opacity for the choices we are between.
+                var inactiveOpacity = activation.OpacityOf(inactiveIndex);
+                var activeOpacity = activation.OpacityOf(activeIndex);
+                var activationOpacity = Mathf.Lerp(inactiveOpacity, activeOpacity, amount01);
+                if (activationOpacity <= 0f)
                 {
-                    var lerpFromChoiceIndex = -1;
-                    var lerpToChoiceIndex = -1;
-                    if (_actuatedValue > choices[ChoiceIndexOrderedByValue[0]].value)
-                    {
-                        for (var i = 0; i < ChoiceIndexOrderedByValue.Count - 1; i++)
-                        {
-                            var toChoiceIndex = ChoiceIndexOrderedByValue[i + 1];
-                            var toChoice = choices[toChoiceIndex];
-                            if (_actuatedValue < toChoice.value)
-                            {
-                                // We're between two choices
-                                lerpFromChoiceIndex = ChoiceIndexOrderedByValue[i];
-                                lerpToChoiceIndex = toChoiceIndex;
-                                break;
-                            }
-                        }
-
-                        if (lerpToChoiceIndex == -1)
-                        {
-                            // We're above the maximum value
-                            lerpFromChoiceIndex = ChoiceIndexOrderedByValue[^1];
-                            lerpToChoiceIndex = ChoiceIndexOrderedByValue[^1];
-                        }
-                    }
-                    else
-                    {
-                        // We're below the minimum value
-                        lerpFromChoiceIndex = ChoiceIndexOrderedByValue[0];
-                        lerpToChoiceIndex = lerpFromChoiceIndex;
-                    }
-
-                    if (lerpFromChoiceIndex != lerpToChoiceIndex)
-                    {
-                        var amount01 = Mathf.InverseLerp(choices[lerpFromChoiceIndex].value, choices[lerpToChoiceIndex].value, _actuatedValue);
-                        ActuateActivationsBasedOnChoices(amount01, lerpFromChoiceIndex, lerpToChoiceIndex);
-                        ActuateSubjects(amount01, lerpFromChoiceIndex, lerpToChoiceIndex);
-                    }
-                    else
-                    {
-                        SetActivation(lerpFromChoiceIndex);
-                        SetSubjects(lerpFromChoiceIndex);
-                    }
+                    activation.Layer.SetOpacity(0f);
+                    continue;
                 }
-                else
-                {
-                     int storedIntValue = Mathf.RoundToInt(_actuatedValue);
-                     int outValue;
-                     if (storedIntValue < 0) outValue = 0;
-                     else if (storedIntValue >= ActualNumberOfChoices) outValue = ActualNumberOfChoices - 1;
-                     else outValue = storedIntValue;
 
-                    ActuateActivationsBasedOnChoices(InterpolateFromChoiceAmount01, InterpolateFromChoice, outValue);
-                    ActuateSubjects(InterpolateFromChoiceAmount01, InterpolateFromChoice, outValue);
+                // A choice with no opacity has no state: it does not take part in the interpolation, only the other one counts.
+                bool state;
+                if (inactiveOpacity <= 0f) state = activation.choices[activeIndex];
+                else if (activeOpacity <= 0f) state = activation.choices[inactiveIndex];
+                else state = ActivationState(activation, inactiveIndex, activeIndex, amount01, isTwoChoices);
+                activation.Layer.Set(state, activationOpacity);
+            }
+
+            foreach (var subject in subjects)
+            {
+                if (!subject.IsApplicable) continue;
+
+                foreach (var property in subject.properties)
+                {
+                    if (!property.IsApplicable || property.Layers == null) continue;
+                    var from = inactiveIndex;
+                    var to = activeIndex;
+                    var amount = amount01;
+                    var exact = isExactChoice;
+                    // A control only decides the properties that have an opacity for the choices we are between.
+                    var inactiveOpacity = property.OpacityOf(inactiveIndex);
+                    var activeOpacity = property.OpacityOf(activeIndex);
+                    var propertyOpacity = Mathf.Lerp(inactiveOpacity, activeOpacity, amount01);
+
+                    // A choice with no opacity has no value: it does not take part in the interpolation, only the other one counts.
+                    if (!ResolveExistingChoices(inactiveOpacity, activeOpacity, ref from, ref to, ref amount, ref exact)) propertyOpacity = 0f;
+
+                    if (propertyOpacity <= 0f) SetLayers(property, null, 0f, true);
+                    else SetLayers(property, ResolveValue(property, from, to, amount, exact, _actuatedValue), propertyOpacity);
                 }
             }
         }
 
-        private void ActuateActivations(float active01)
+        /// A choice whose opacity is 0 has no value, so it must not take part in interpolation. When only one of the two
+        /// choices exists, the result is that choice alone, whatever the amount (the opacity is what fades in or out).
+        /// Returns false when neither of the two choices exists.
+        private static bool ResolveExistingChoices(float inactiveOpacity, float activeOpacity, ref int inactiveIndex, ref int activeIndex, ref float amount01, ref bool isExactChoice)
         {
-            // TODO: Bake activations in Awake, so that we may remove components that were destroyed without affecting the serialized state of the control.
+            var inactiveExists = inactiveOpacity > 0f;
+            var activeExists = activeOpacity > 0f;
+            if (inactiveExists && activeExists) return true;
+            if (!inactiveExists && !activeExists) return false;
+
+            if (inactiveExists) activeIndex = inactiveIndex;
+            else inactiveIndex = activeIndex;
+            amount01 = 0f;
+            isExactChoice = true;
+            return true;
+        }
+
+        /// Figures out between which two choices an actuated value is, and how far.
+        /// isTwoChoices: the control has only the default two choices. isExactChoice: the value is a single choice, not a blend.
+        private void ResolveChoices(float actuatedValue, out int inactiveIndex, out int activeIndex, out float amount01, out bool isTwoChoices, out bool isExactChoice)
+        {
+            isTwoChoices = !HasMoreThanTwoChoices;
+            isExactChoice = false;
+            if (isTwoChoices)
+            {
+                inactiveIndex = HVRVixxyPropertyBase.InactiveIndex;
+                activeIndex = HVRVixxyPropertyBase.ActiveIndex;
+                // FIXME: We really need to figure out how actuators sample values from their dependents.
+                amount01 = Mathf.InverseLerp(choices[inactiveIndex].value, choices[activeIndex].value, actuatedValue);
+                return;
+            }
+
+            if (InterpolateFromChoiceApplies)
+            {
+                var storedIntValue = Mathf.RoundToInt(actuatedValue);
+                inactiveIndex = InterpolateFromChoice;
+                activeIndex = storedIntValue < 0 ? 0 : (storedIntValue >= ActualNumberOfChoices ? ActualNumberOfChoices - 1 : storedIntValue);
+                amount01 = InterpolateFromChoiceAmount01;
+                return;
+            }
+
+            var lerpFromChoiceIndex = -1;
+            var lerpToChoiceIndex = -1;
+            if (actuatedValue > choices[ChoiceIndexOrderedByValue[0]].value)
+            {
+                for (var i = 0; i < ChoiceIndexOrderedByValue.Count - 1; i++)
+                {
+                    var toChoiceIndex = ChoiceIndexOrderedByValue[i + 1];
+                    var toChoice = choices[toChoiceIndex];
+                    if (actuatedValue < toChoice.value)
+                    {
+                        // We're between two choices
+                        lerpFromChoiceIndex = ChoiceIndexOrderedByValue[i];
+                        lerpToChoiceIndex = toChoiceIndex;
+                        break;
+                    }
+                }
+
+                if (lerpToChoiceIndex == -1)
+                {
+                    // We're above the maximum value
+                    lerpFromChoiceIndex = ChoiceIndexOrderedByValue[^1];
+                    lerpToChoiceIndex = ChoiceIndexOrderedByValue[^1];
+                }
+            }
+            else
+            {
+                // We're below the minimum value
+                lerpFromChoiceIndex = ChoiceIndexOrderedByValue[0];
+                lerpToChoiceIndex = lerpFromChoiceIndex;
+            }
+
+            inactiveIndex = lerpFromChoiceIndex;
+            activeIndex = lerpToChoiceIndex;
+            isExactChoice = lerpFromChoiceIndex == lerpToChoiceIndex;
+            amount01 = isExactChoice ? 0f : Mathf.InverseLerp(choices[lerpFromChoiceIndex].value, choices[lerpToChoiceIndex].value, actuatedValue);
+        }
+
+        private static object ResolveValue(HVRVixxyPropertyBase property, int inactiveIndex, int activeIndex, float amount01, bool isExactChoice, float actuatedValue)
+        {
+            return isExactChoice
+                ? property.GetValueForChoice(inactiveIndex)
+                : property.CalculateLerpValue(amount01, inactiveIndex, activeIndex, actuatedValue);
+        }
+
+        private bool ActivationState(HVRVixxyActivation activation, int inactiveIndex, int activeIndex, float amount01, bool isTwoChoices)
+        {
+            bool inactivity;
+            bool activity;
+            if (isTwoChoices)
+            {
+                // Only the choice that is active counts; the inactive state is its opposite.
+                inactivity = !activation.choices[activeIndex];
+                activity = activation.choices[activeIndex];
+            }
+            else
+            {
+                inactivity = activation.choices[inactiveIndex];
+                activity = activation.choices[activeIndex];
+                if (inactivity == activity) return inactivity;
+            }
+
+            var target = activity ? 1f : 0f;
+            switch (activation.threshold)
+            {
+                case ActivationThreshold.Blended: return Mathf.Abs(target - amount01) < 1f;
+                case ActivationThreshold.Strict: return Mathf.Approximately(target, amount01);
+                default: throw new ArgumentOutOfRangeException();
+            }
+        }
+
+        private void SetLayers(HVRVixxyPropertyBase property, object value, float opacity, bool transparent = false)
+        {
+            var components = property.FoundComponents;
+            var layers = property.Layers;
+            var needsCleanup = false;
+            for (var i = 0; i < components.Count; i++)
+            {
+                // Defensive check in case of external destruction.
+                if (null == components[i]) { needsCleanup = true; continue; }
+                if (transparent) layers[i].SetOpacity(0f);
+                else layers[i].Set(value, opacity);
+            }
+
+            if (!needsCleanup) return;
+            for (var i = components.Count - 1; i >= 0; i--)
+            {
+                if (null != components[i]) continue;
+                layers[i].Release();
+                layers.RemoveAt(i);
+                components.RemoveAt(i);
+            }
+            if (components.Count == 0)
+            {
+                property.IsApplicable = false;
+                // TODO: Also invalidate the subject if no property of that subject is applicable
+            }
+        }
+
+        /// Registers one layer per applicable activation and per component of each applicable property, in the avatar's BasisLayeredControl.
+        /// Vixxy gives no base value: the base of a property (what shows when no layer covers it) is the state the object had when the
+        /// property was first registered, so it does not depend on which control registers first.
+        private void RegisterLayers()
+        {
+            if (_layered == null) return;
+
+            // The priority is decided by each toggle and each property change: when all of its opacities are 1 it has the normal priority
+            // (the control's place in the hierarchy); when at least one is below 1 it has the high priority, above every normal one.
+            var highPriority = orchestrator.GetControlPriority(this, true);
+            var normalPriority = orchestrator.GetControlPriority(this, false);
+            int PriorityOf(bool isFullyOpaque) => isFullyOpaque ? normalPriority : highPriority;
+
             foreach (var activation in activations)
             {
                 if (!activation.IsApplicable) continue;
 
-                // Defensive check in case of external destruction.
-                if (null != activation.component)
-                {
-                    var target = activation.choices[HVRVixxyPropertyBase.ActiveIndex] ? 1f : 0f;
-                    switch (activation.threshold)
-                    {
-                        case ActivationThreshold.Blended:
-                            HVR_VixxyUtil.SetToggleState(activation.component, Mathf.Abs(target - active01) < 1f);
-                            break;
-                        case ActivationThreshold.Strict:
-                            HVR_VixxyUtil.SetToggleState(activation.component, Mathf.Approximately(target, active01));
-                            break;
-                        default:
-                            throw new ArgumentOutOfRangeException();
-                    }
-                }
-            }
-        }
+                // A toggled object that has no opacity for any choice has no say: it is as if it was not there.
+                if (!activation.HasAnyOpacity()) continue;
 
-        private void ActuateActivationsBasedOnChoices(float active01, int inactive, int active)
-        {
-            // TODO: Bake activations in Awake, so that we may remove components that were destroyed without affecting the serialized state of the control.
-            foreach (var activation in activations)
-            {
-                // Defensive check in case of external destruction.
-                if (null != activation.component)
-                {
-                    var inactivity = activation.choices[inactive];
-                    var activity = activation.choices[active];
-                    if (inactivity == activity)
-                    {
-                        HVR_VixxyUtil.SetToggleState(activation.component, inactivity);
-                    }
-                    else
-                    {
-                        var target = activity ? 1f : 0f;
-                        switch (activation.threshold)
-                        {
-                            case ActivationThreshold.Blended:
-                                HVR_VixxyUtil.SetToggleState(activation.component, Mathf.Abs(target - active01) < 1f);
-                                break;
-                            case ActivationThreshold.Strict:
-                                HVR_VixxyUtil.SetToggleState(activation.component, Mathf.Approximately(target, active01));
-                                break;
-                            default:
-                                throw new ArgumentOutOfRangeException();
-                        }
-                    }
-                }
+                activation.Layer = _layered.Register(activation.component, ToggleAccessor, PriorityOf(activation.IsFullyOpaque(ActualNumberOfChoices)), null, this);
             }
-        }
 
-        private void SetActivation(int choice)
-        {
-            // TODO: Bake activations in Awake, so that we may remove components that were destroyed without affecting the serialized state of the control.
-            foreach (var activation in activations)
-            {
-                // Defensive check in case of external destruction.
-                if (null != activation.component)
-                {
-                    HVR_VixxyUtil.SetToggleState(activation.component, activation.choices[choice]);
-                }
-            }
-        }
-
-        private void ActuateSubjects(float active01, int inactiveIndex, int activeIndex)
-        {
             foreach (var subject in subjects)
             {
-                // TODO: Rather than do that check every time, only keep applicable subjects into an internal field.
                 if (!subject.IsApplicable) continue;
-
                 foreach (var property in subject.properties)
                 {
-                    // TODO: Rather than do that check every time, bake the applicable properties into an internal field.
                     if (!property.IsApplicable) continue;
 
-                    bool propertyNeedsCleanup;
-                    if (property is HVRVixxyPropertyFloat floatProperty && property.KindMarker is HVRKindMarker.AffectsMaterialPropertyBlock or HVRKindMarker.BlendShape)
-                    {
-                        ApplyFloat(floatProperty, Mathf.Lerp(floatProperty.choices[inactiveIndex], floatProperty.choices[activeIndex], active01), out propertyNeedsCleanup);
-                    }
-                    else
-                    {
-                        Apply(property, property.CalculateLerpValue(active01, inactiveIndex, activeIndex, _actuatedValue), out propertyNeedsCleanup);
-                    }
+                    // A property that has no opacity for any choice has no say: it is as if it was not there.
+                    if (!property.HasAnyOpacity()) continue;
 
-                    if (propertyNeedsCleanup)
+                    var path = PathOf(property, null);
+                    property.Layers = new List<ControlLayer>(property.FoundComponents.Count);
+                    var priority = PriorityOf(property.IsFullyOpaque(ActualNumberOfChoices));
+                    foreach (var component in property.FoundComponents)
                     {
-                        HVR_VixxyUtil.RemoveDestroyedFromList(property.FoundComponents);
-                        if (property.FoundComponents.Count == 0)
-                        {
-                            property.IsApplicable = false;
-                            // TODO: Also invalidate the subject if no property of that subject is applicable
-                        }
+                        property.Layers.Add(_layered.Register(component, PathOf(property, component), priority, null, this));
                     }
                 }
             }
         }
 
-        private void SetSubjects(int choice)
+        private static ControlledAccessor[] PathOf(HVRVixxyPropertyBase property, Component component)
         {
+            // A material swap writes renderer.materials[slot]: BasisLayeredControl gives the renderer its own instance of the material, and
+            // puts back the shader properties that other layers set inside that slot.
+            if (property.KindMarker == HVRKindMarker.MaterialSwapAccess)
+            {
+                return new[]
+                {
+                    new ControlledAccessor { type = ControlledAccessorType.Property, name = "materials" },
+                    new ControlledAccessor { type = ControlledAccessorType.Index, index = property.MaterialIndex },
+                };
+            }
+            return new[] { new ControlledAccessor { type = AccessorTypeOf(property.KindMarker), name = property.propertyName } };
+        }
+
+        private static ControlledAccessorType AccessorTypeOf(HVRKindMarker kind)
+        {
+            switch (kind)
+            {
+                case HVRKindMarker.AffectsMaterialPropertyBlock: return ControlledAccessorType.ShaderProperty; // No more MaterialPropertyBlock: the renderer's own material instances.
+                case HVRKindMarker.BlendShape: return ControlledAccessorType.BlendShape;
+                case HVRKindMarker.FieldAccess: return ControlledAccessorType.Field;
+                case HVRKindMarker.PropertyAccess: return ControlledAccessorType.Property;
+                default:
+                    throw new ArgumentException("We tried to access an Undefined property, but Undefined properties are not supposed" +
+                                                " to be valid if the property IsApplicable. This may be a programming error, did we" +
+                                                " properly check that the property IsApplicable?");
+            }
+        }
+
+        private void ReleaseAllLayers()
+        {
+            if (activations != null)
+            {
+                foreach (var activation in activations)
+                {
+                    if (activation == null) continue;
+                    activation.Layer?.Release();
+                    activation.Layer = null;
+                }
+            }
+            if (subjects == null) return;
             foreach (var subject in subjects)
             {
-                // TODO: Rather than do that check every time, only keep applicable subjects into an internal field.
-                if (!subject.IsApplicable) continue;
-
+                if (subject?.properties == null) continue;
                 foreach (var property in subject.properties)
                 {
-                    // TODO: Rather than do that check every time, bake the applicable properties into an internal field.
-                    if (!property.IsApplicable) continue;
-
-                    object value = property.GetValueForChoice(choice);
-                    Apply(property, value, out var propertyNeedsCleanup);
-
-                    if (propertyNeedsCleanup)
-                    {
-                        HVR_VixxyUtil.RemoveDestroyedFromList(property.FoundComponents);
-                        if (property.FoundComponents.Count == 0)
-                        {
-                            property.IsApplicable = false;
-                            // TODO: Also invalidate the subject if no property of that subject is applicable
-                        }
-                    }
-                }
-            }
-        }
-
-        private void ApplyFloat(HVRVixxyPropertyFloat property, float resolvedValue, out bool propertyNeedsCleanup)
-        {
-            propertyNeedsCleanup = false;
-            bool materialProperty = property.KindMarker == HVRKindMarker.AffectsMaterialPropertyBlock;
-            foreach (var component in property.FoundComponents)
-            {
-                if (null == component)
-                {
-                    propertyNeedsCleanup = true;
-                    continue;
-                }
-                if (materialProperty)
-                {
-                    var bakedObject = component.gameObject;
-                    orchestrator.GetMaterialPropertyBlockForBakedObject(bakedObject).SetFloat(property.ShaderMaterialProperty, resolvedValue);
-                    orchestrator.StagePropertyBlock(bakedObject);
-                }
-                else
-                {
-                    var smr = (SkinnedMeshRenderer)component;
-                    smr.SetBlendShapeWeight(property.SmrToBlendshapeIndex[smr], resolvedValue);
-                }
-            }
-        }
-
-        private void Apply(HVRVixxyPropertyBase property, object resolvedValue, out bool propertyNeedsCleanup)
-        {
-            propertyNeedsCleanup = false;
-            foreach (var component in property.FoundComponents)
-            {
-                // Defensive check in case of external destruction.
-                if (null != component)
-                {
-                    switch (property.KindMarker)
-                    {
-                        case HVRKindMarker.AffectsMaterialPropertyBlock:
-                        {
-                            var bakedObject = component.gameObject;
-                            if (resolvedValue is Texture textureValue)
-                            {
-                                orchestrator.SetMaterialTexture(bakedObject, property.ShaderMaterialProperty, textureValue);
-                                break;
-                            }
-                            var materialPropertyBlock = orchestrator.GetMaterialPropertyBlockForBakedObject(bakedObject);
-                            property.ApplyMaterialProperty(materialPropertyBlock, resolvedValue);
-                            orchestrator.StagePropertyBlock(bakedObject);
-                            break;
-                        }
-                        case HVRKindMarker.BlendShape:
-                        {
-                            if (resolvedValue is float lerpFloatValue)
-                            {
-                                var smr = (SkinnedMeshRenderer)component;
-                                var blendShapeIndex = property.SmrToBlendshapeIndex[smr];
-                                smr.SetBlendShapeWeight(blendShapeIndex, lerpFloatValue);
-                            }
-                            break;
-                        }
-                        case HVRKindMarker.FieldAccess:
-                        {
-                            var fieldInfo = property.FieldIfMarkedAsFieldAccess;
-                            fieldInfo.SetValue(component, resolvedValue);
-                            break;
-                        }
-                        case HVRKindMarker.PropertyAccess:
-                        {
-                            var propertyInfo = property.TPropertyIfMarkedAsTPropertyAccess;
-                            propertyInfo.SetValue(component, resolvedValue);
-                            break;
-                        }
-                        case HVRKindMarker.Undefined:
-                        default:
-                            throw new ArgumentException("We tried to access an Undefined property, but Undefined properties are not supposed" +
-                                                        " to be valid if the property IsApplicable. This may be a programming error, did we" +
-                                                        " properly check that the property IsApplicable?");
-                    }
-                }
-                else
-                {
-                    propertyNeedsCleanup = true;
+                    if (property?.Layers == null) continue;
+                    foreach (var layer in property.Layers) layer.Release();
+                    property.Layers = null;
                 }
             }
         }
@@ -944,6 +971,7 @@ namespace HVR.Vixxy
                 {
                     Array.Resize(ref activation.choices, actualNumberOfChoices);
                 }
+                activation.EnsureOpacityCount(actualNumberOfChoices);
             }
 
             foreach (var subject in subjects)
@@ -1008,7 +1036,8 @@ namespace HVR.Vixxy
         AffectsMaterialPropertyBlock,
         BlendShape,
         FieldAccess,
-        PropertyAccess
+        PropertyAccess,
+        MaterialSwapAccess,
     }
 
     /// When baking properties, the user may have misconfigured the property, or the property configuration may not apply to a
@@ -1030,6 +1059,10 @@ namespace HVR.Vixxy
         NoFieldNorPropertyMatches,
         FieldAccessIsNotPermitted,
         PropertyAccessIsNotPermitted,
+        MaterialSwapCanOnlyBeUsedOnRenderers,
+        MaterialSwapCanOnlyBeUsedWithMaterialType,
+        MaterialSwapIndexIsNotParseable,
+        MaterialSwapIsOutOfBounds,
     }
 
     internal enum HVRVixxySubjectsBakeResult

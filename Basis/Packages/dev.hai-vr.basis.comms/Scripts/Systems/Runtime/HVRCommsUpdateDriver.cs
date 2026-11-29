@@ -1,6 +1,7 @@
 using Unity.Scripting.LifecycleManagement;
 using System;
 using System.Collections.Generic;
+using Basis.Scripts.LayeredControl;
 using HVR.Vixxy;
 using Unity.Profiling;
 
@@ -20,6 +21,7 @@ namespace HVR.Basis.Comms
         private static readonly TickList<EyeTrackingBoneActuation> EyeActuations = new();
 
         private static readonly ProfilerMarker VixxyMarker = new ProfilerMarker("HVRComms.VixxyOrchestrator");
+        private static readonly ProfilerMarker LayeredControlMarker = new ProfilerMarker("HVRComms.BasisLayeredControl");
         private static readonly ProfilerMarker ActivityMarker = new ProfilerMarker("HVRComms.FaceTrackingActivity");
         private static readonly ProfilerMarker VariableNetworkingMarker = new ProfilerMarker("HVRComms.VariableNetworking");
         private static readonly ProfilerMarker EyeActuationMarker = new ProfilerMarker("HVRComms.EyeTrackingBoneActuation");
@@ -57,6 +59,7 @@ namespace HVR.Basis.Comms
         {
             SimulateEyeActuations();
             SimulateOrchestrators();
+            SimulateLayeredControls();
             SimulateActivityRelays();
             HVRVixxyPersistentStore.Tick();
         }
@@ -84,6 +87,16 @@ namespace HVR.Basis.Comms
                     try { items[i].SimulateTick(); }
                     catch (Exception ex) { BasisDebug.LogError($"HVRVixxyOrchestrator update failed: {ex}"); }
                 }
+            }
+        }
+
+        /// Applies the BasisLayeredControl layers that changed (including the ones the orchestrators just set).
+        /// Must run after SimulateOrchestrators.
+        public static void SimulateLayeredControls()
+        {
+            using (LayeredControlMarker.Auto())
+            {
+                BasisLayeredControl.SimulateAll();
             }
         }
 

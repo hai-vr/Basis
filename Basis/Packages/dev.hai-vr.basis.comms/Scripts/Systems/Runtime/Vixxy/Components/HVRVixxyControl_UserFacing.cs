@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Reflection;
 using HVR.Basis.Comms;
+using Basis.Scripts.LayeredControl;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -42,10 +43,6 @@ namespace HVR.Vixxy
 
         [SerializeField] internal HVRVixxyTransitionMode transition;
         [SerializeField] internal float transitionDuration = 0.5f;
-
-        /// If true, we only run the logic of this control if it's enabled. By default, this is false, so that users can put a toggle control
-        /// directly inside the component hierarchy that is being toggled OFF.
-        [SerializeField] internal bool onlyExecuteWhenEnabled = false;
     }
 
     [Serializable]
@@ -86,6 +83,44 @@ namespace HVR.Vixxy
         public ActivationThreshold threshold;
         public bool[] choices;
 
+        /// Per choice, from 0 to 1, how much this control decides the state of the object.
+        public float[] opacities;
+
+        /// True if every choice up to numberOfChoices has opacity 1 (a missing opacity counts as 1).
+        internal bool IsFullyOpaque(int numberOfChoices)
+        {
+            for (var i = 0; i < numberOfChoices; i++) if (OpacityOf(i) < 1f) return false;
+            return true;
+        }
+
+        /// True if the activation has an opacity above 0 for at least one choice.
+        internal bool HasAnyOpacity()
+        {
+            // No opacity data: every choice has the default opacity, 1.
+            if (opacities == null || opacities.Length == 0) return true;
+            foreach (var opacity in opacities)
+            {
+                if (opacity > 0f) return true;
+            }
+            return false;
+        }
+
+        internal float OpacityOf(int choiceIndex)
+        {
+            // A choice without opacity data has the default opacity, 1.
+            return opacities != null && choiceIndex >= 0 && choiceIndex < opacities.Length ? Mathf.Clamp01(opacities[choiceIndex]) : 1f;
+        }
+
+        /// One opacity per choice. New ones are 1 (opaque).
+        internal void EnsureOpacityCount(int count)
+        {
+            var previous = opacities?.Length ?? 0;
+            opacities ??= Array.Empty<float>();
+            if (opacities.Length != count) Array.Resize(ref opacities, count);
+            for (var i = previous; i < count; i++) opacities[i] = 1f; // New ones are opaque by default.
+        }
+
+        [NonSerialized] internal ControlLayer Layer; // Layer in the BasisLayeredControl of the avatar, once baked and registered
         [NonSerialized] internal bool IsApplicable;
         [NonSerialized] internal HVRVixxyActivationBakeResult BakeResult = HVRVixxyActivationBakeResult.WasNotEvaluated;
     }
@@ -182,11 +217,13 @@ namespace HVR.Vixxy
             }
 
             choices = newChoices;
+            PruneOpacities(actualNumberOfChoices);
         }
 
         public override void RemoveChoiceAtIndex(int choiceIndex)
         {
             choices = choices.Where((_, i) => i != choiceIndex).ToArray();
+            RemoveOpacityAt(choiceIndex);
         }
 
         public override void SwapChoiceIndices(int indexA, int indexB)
@@ -197,6 +234,7 @@ namespace HVR.Vixxy
             }
 
             (choices[indexA], choices[indexB]) = (choices[indexB], choices[indexA]);
+            SwapOpacities(indexA, indexB);
         }
 
         public override object GetValueForChoice(int choice)
@@ -237,16 +275,78 @@ namespace HVR.Vixxy
         public HVRVixxyPropertyVariant variant;
         public string propertyName;
 
+        /// Per choice, from 0 to 1, how much the control decides this property.
+        public float[] opacities;
+
+        internal float OpacityOf(int choiceIndex)
+        {
+            // A choice without opacity data has the default opacity, 1.
+            return opacities != null && choiceIndex >= 0 && choiceIndex < opacities.Length ? Mathf.Clamp01(opacities[choiceIndex]) : 1f;
+        }
+
+        /// True if every choice up to numberOfChoices has opacity 1 (a missing opacity counts as 1).
+        internal bool IsFullyOpaque(int numberOfChoices)
+        {
+            for (var i = 0; i < numberOfChoices; i++) if (OpacityOf(i) < 1f) return false;
+            return true;
+        }
+
+        /// True if the property has an opacity above 0 for at least one choice.
+        internal bool HasAnyOpacity()
+        {
+            // No opacity data: every choice has the default opacity, 1.
+            if (opacities == null || opacities.Length == 0) return true;
+            foreach (var opacity in opacities)
+            {
+                if (opacity > 0f) return true;
+            }
+            return false;
+        }
+
+        /// One opacity per choice. New ones are 1 (opaque).
+        internal void EnsureOpacityCount(int count)
+        {
+            var previous = opacities?.Length ?? 0;
+            opacities ??= Array.Empty<float>();
+            if (opacities.Length != count) Array.Resize(ref opacities, count);
+            for (var i = previous; i < count; i++) opacities[i] = 1f; // New ones are opaque by default.
+        }
+
+        /// Same as the values of the choices: new choices copy the last opacity.
+        protected void PruneOpacities(int actualNumberOfChoices)
+        {
+            var previous = opacities ?? Array.Empty<float>();
+            var result = new float[actualNumberOfChoices];
+            for (var i = 0; i < actualNumberOfChoices; i++)
+            {
+                if (i < previous.Length) result[i] = previous[i];
+                else result[i] = previous.Length > 0 ? previous[previous.Length - 1] : 1f;
+            }
+            opacities = result;
+        }
+
+        protected void RemoveOpacityAt(int choiceIndex)
+        {
+            if (opacities == null) return;
+            opacities = opacities.Where((_, i) => i != choiceIndex).ToArray();
+        }
+
+        protected void SwapOpacities(int indexA, int indexB)
+        {
+            if (opacities == null || indexA < 0 || indexA >= opacities.Length || indexB < 0 || indexB >= opacities.Length) return;
+            (opacities[indexA], opacities[indexB]) = (opacities[indexB], opacities[indexA]);
+        }
+
         // Runtime only
         [NonSerialized] internal bool IsApplicable;
         [NonSerialized] internal HVRVixxyPropertyBakeResult BakeResult = HVRVixxyPropertyBakeResult.WasNotEvaluated;
         [NonSerialized] internal Type FoundType;
         [NonSerialized] internal List<Component> FoundComponents;
         [NonSerialized] internal HVRKindMarker KindMarker;
-        [NonSerialized] internal int ShaderMaterialProperty; // only relevant if HVRKindMarker is AffectsMaterialPropertyBlock
         [NonSerialized] internal FieldInfo FieldIfMarkedAsFieldAccess; // null if HVRKindMarker is not FieldAccess
+        [NonSerialized] internal int MaterialIndex; // only relevant if HVRKindMarker is MaterialSwapAccess
         [NonSerialized] internal PropertyInfo TPropertyIfMarkedAsTPropertyAccess; // null if HVRKindMarker is not PropertyAccess
-        [NonSerialized] internal Dictionary<SkinnedMeshRenderer, int> SmrToBlendshapeIndex; // null if HVRKindMarker is not BlendShape
+        [NonSerialized] internal List<ControlLayer> Layers; // One per FoundComponents entry, same order; null until baked and registered
 
         public virtual bool ValidateBasedOnNumberOfChoices(int actualNumberOfChoices) => true;
         public virtual void PruneArrays(int actualNumberOfChoices) {}
@@ -254,23 +354,6 @@ namespace HVR.Vixxy
         public virtual void SwapChoiceIndices(int indexA, int indexB) {}
         public virtual object CalculateLerpValue(float active01, int inactiveIndex, int activeIndex, float absoluteValue) { throw new NotImplementedException(); }
         public virtual object GetValueForChoice(int choice) { throw new NotImplementedException(); }
-        public virtual void ApplyMaterialProperty(MaterialPropertyBlock materialPropertyBlock, object resolvedValue)
-        {
-            switch (resolvedValue)
-            {
-                case float lerpFloatValue: materialPropertyBlock.SetFloat(ShaderMaterialProperty, lerpFloatValue); break;
-                case Color lerpColorValue: materialPropertyBlock.SetColor(ShaderMaterialProperty, lerpColorValue); break;
-                case Vector4 lerpVector4Value: materialPropertyBlock.SetVector(ShaderMaterialProperty, lerpVector4Value); break;
-                case Vector3 lerpVector3Value: materialPropertyBlock.SetVector(ShaderMaterialProperty, lerpVector3Value); break;
-
-                // Unused, but we define them anyway:
-                case Vector2 lerpVector2Value: materialPropertyBlock.SetVector(ShaderMaterialProperty, lerpVector2Value); break;
-                case int lerpIntValue: materialPropertyBlock.SetInt(ShaderMaterialProperty, lerpIntValue); break;
-                case bool lerpBoolValue: materialPropertyBlock.SetFloat(ShaderMaterialProperty, lerpBoolValue ? 1f : 0f); break;
-                case Texture textureValue: materialPropertyBlock.SetTexture(ShaderMaterialProperty, textureValue); break;
-                case float[] lerpFloatArrayValue: materialPropertyBlock.SetFloatArray(ShaderMaterialProperty, lerpFloatArrayValue); break;
-            }
-        }
         public virtual List<Object> ListAssets() { return new List<Object>(); }
     }
 

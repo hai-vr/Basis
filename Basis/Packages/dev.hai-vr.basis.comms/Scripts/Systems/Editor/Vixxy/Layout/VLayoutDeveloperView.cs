@@ -79,7 +79,6 @@ namespace HVR.Vixxy.Editor
                     EditorGUILayout.TextField(nameof(HVRVixxyControl.Address), my.Address);
                     EditorGUILayout.Toggle(nameof(HVRVixxyControl.HasMoreThanTwoChoices), my.HasMoreThanTwoChoices);
                     EditorGUILayout.IntField(nameof(HVRVixxyControl.ActualNumberOfChoices), my.ActualNumberOfChoices);
-                    EditorGUILayout.Toggle(nameof(HVRVixxyControl.AlsoExecutesWhenDisabled), my.AlsoExecutesWhenDisabled);
                     EditorGUILayout.EndVertical();
                 });
             }
@@ -277,17 +276,6 @@ namespace HVR.Vixxy.Editor
                     {
                         EditorGUILayout.ObjectField(nameof(HVRVixxyPropertyBase.FoundType), null, it.FoundType, false);
                         EditorGUILayout.EnumPopup(nameof(HVRVixxyPropertyBase.KindMarker), it.KindMarker);
-                        if (it.KindMarker == HVRKindMarker.BlendShape)
-                        {
-                            EditorGUILayout.LabelField(nameof(HVRVixxyPropertyBase.SmrToBlendshapeIndex), EditorStyles.boldLabel);
-                            foreach (var smrToBlendshapeIndex in it.SmrToBlendshapeIndex)
-                            {
-                                EditorGUILayout.BeginHorizontal();
-                                EditorGUILayout.ObjectField(smrToBlendshapeIndex.Key, typeof(SkinnedMeshRenderer), false);
-                                EditorGUILayout.TextField($"{smrToBlendshapeIndex.Value}");
-                                EditorGUILayout.EndHorizontal();
-                            }
-                        }
                         EditorGUILayout.LabelField(nameof(HVRVixxyPropertyBase.FoundComponents));
                         foreach (var found in it.FoundComponents)
                         {

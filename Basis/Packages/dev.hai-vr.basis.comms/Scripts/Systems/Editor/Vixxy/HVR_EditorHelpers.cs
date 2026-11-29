@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using Basis.Scripts.BasisSdk;
+using HVR.Basis.Comms;
 using UnityEditor;
 using UnityEngine;
 
@@ -127,6 +128,16 @@ namespace HVR.Vixxy.Editor
                         result = smr.GetBlendShapeWeight(indexOfBlendshape);
                         return true;
                     }
+                }
+            }
+            else if (variant == HVRVixxyPropertyVariant.Standard && propertyName.StartsWith(HVRVixxyControl.MaterialSwapPrefix))
+            {
+                if (component is Renderer slotRenderer && vixxyProperty is HVRVixxyPropertyBase swapProperty && HVRVixxyControl.TryParseMaterialSwap(swapProperty, out var slot))
+                {
+                    var materials = slotRenderer.sharedMaterials;
+                    if (slot < 0 || slot >= materials.Length) return false;
+                    result = materials[slot];
+                    return true;
                 }
             }
             else if (variant == HVRVixxyPropertyVariant.MaterialProperty)

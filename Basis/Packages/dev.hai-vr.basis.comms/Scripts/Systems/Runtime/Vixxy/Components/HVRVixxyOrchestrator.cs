@@ -30,11 +30,8 @@ namespace HVR.Vixxy
 
         private readonly Dictionary<int, HashSet<IHVRVixxyAggregator>> _addressIdToAggregators = new();
         private readonly Dictionary<int, HashSet<IHVRVixxyActuator>> _addressIdToActuators = new();
-        private readonly Dictionary<GameObject, MaterialPropertyBlock> _objectToMaterialPropertyBlock = new();
-        private readonly Dictionary<GameObject, Renderer> _objectToRenderer_mayContainNullObjects = new();
-        private readonly HashSet<GameObject> _stagedBlocks = new(); // FIXME: We should really just be binding tuples into _objectToMaterialPropertyBlock
-        private readonly Dictionary<Renderer, Material[]> _rendererToOriginalMaterials = new();
-        private readonly Dictionary<Renderer, Material[]> _rendererToInstancedMaterials = new();
+        // Priority of each control in this context: depth-first (pre-order) index in the hierarchy, the order of the Hierarchy window; earliest wins (lower is higher priority).
+        private readonly Dictionary<HVRVixxyControl, int> _controlPriority = new();
 
         private readonly HashSet<IHVRVixxyAggregator> _workAggregators = new();
         private readonly HashSet<int> _addressesPassedSinceLastSimulate = new();
@@ -154,7 +151,7 @@ namespace HVR.Vixxy
 
         internal void SimulateTick()
         {
-            if (!_anythingNeedsUpdating && !_needsReevaluateSystemAddresses && _actuatorsToUpdateThisTick.Count == 0 && _stagedBlocks.Count == 0) return;
+            if (!_anythingNeedsUpdating && !_needsReevaluateSystemAddresses && _actuatorsToUpdateThisTick.Count == 0) return;
             if (ShouldSkipThisTick()) return;
 
             if (_needsReevaluateSystemAddresses)
@@ -243,7 +240,7 @@ namespace HVR.Vixxy
             // TODO: Calculating the effective lerp value of an Actuator should probably be done in this step.
         }
 
-        /// Applies effects to GameObject and Components and sets MaterialPropertyBlock to renderers.
+        /// Runs the actuators that need it. They set their layers in BasisLayeredControl, which applies them right after this (see HVRCommsUpdateDriver).
         public void Apply()
         {
             // TODO: It may be possible to do a reverse graph traversal, where we deny listening to addresses
@@ -256,20 +253,6 @@ namespace HVR.Vixxy
                 }
 
                 _actuatorsToUpdateThisTick.Clear();
-            }
-
-            if (_stagedBlocks.Count > 0)
-            {
-                foreach (var stagedBlock in _stagedBlocks)
-                {
-                    // No ContainsKey checks: The objects should always exist in the dictionaries. If they don't, it's a programming error.
-                    var stagedRenderer = _objectToRenderer_mayContainNullObjects[stagedBlock];
-                    if (stagedRenderer != null)
-                    {
-                        stagedRenderer.SetPropertyBlock(_objectToMaterialPropertyBlock[stagedBlock]);
-                    }
-                }
-                _stagedBlocks.Clear();
             }
         }
 
@@ -366,61 +349,49 @@ namespace HVR.Vixxy
             }
         }
 
-        /// Inform the orchestrator that the object will need a material property block assigned to it.
-        /// If this object does not have a Renderer component, it is not considered to be an error.
-        public void RequireMaterialPropertyBlock(GameObject bakedObject)
+        /// Priority of a control among the controls of this context, as a layer priority for BasisLayeredControl: its index in a
+        /// depth-first walk of the hierarchy, in the order of the Hierarchy window from top to bottom (several controls on one object: component order). Lower is higher priority, so the
+        /// earliest control in the hierarchy wins. Controls outside the walk get the lowest priority.
+        /// Toggles and property changes with an opacity below 1 (high priority) are above all the ones with all opacities at 1 (normal priority),
+        /// whatever their place in the hierarchy; see HVRVixxyControl.RegisterLayers. This overload gives the normal priority.
+        public int GetControlPriority(HVRVixxyControl control) => GetControlPriority(control, false);
+
+        public int GetControlPriority(HVRVixxyControl control, bool highPriority)
         {
-            if (!_objectToMaterialPropertyBlock.ContainsKey(bakedObject))
-            {
-                _objectToMaterialPropertyBlock.Add(bakedObject, new MaterialPropertyBlock());
-                _objectToRenderer_mayContainNullObjects.Add(bakedObject, bakedObject.TryGetComponent<Renderer>(out var result) ? result : null);
-            }
+            if (!_controlPriority.ContainsKey(control)) RebuildControlPriorities();
+            if (!_controlPriority.TryGetValue(control, out var priority)) return int.MaxValue / 2;
+            return highPriority ? priority : priority + NormalPriorityOffset;
         }
 
-        /// Obtain the material property block for the object.
-        public MaterialPropertyBlock GetMaterialPropertyBlockForBakedObject(GameObject bakedObject)
+        /// Added to the priority number (so it lowers the priority) of what has normal priority. Larger than any number of controls.
+        private const int NormalPriorityOffset = 1 << 20;
+
+        private void RebuildControlPriorities()
         {
-            // If the key doesn't exist, it is a programming error. Callers should only call GetMaterialPropertyBlockFor
-            // if that subject is guaranteed to have a MaterialPropertyBlock declared, as it is required by Awake.
-            // (Live edits not currently supported)
-            if (!_objectToMaterialPropertyBlock.TryGetValue(bakedObject, out var block))
+            _controlPriority.Clear();
+            var index = 0;
+            var controls = new List<HVRVixxyControl>();
+            if (context != null)
             {
-                // DEFENSIVE for live edits only. This condition should not be entered by design.
-                HVR_VixxyUtil.LogUnusual(this, "A MaterialPropertyBlock object was not found. This is either a programming error, or the user is currently doing a live edit," +
-                                       " and MaterialPropertyBlock are not normally cached if the control did not previously make use of materials. We will create one," +
-                                       " however, if this wasn't a live edit, then it needs fixing.");
-                block = new MaterialPropertyBlock();
-                _objectToMaterialPropertyBlock.Add(bakedObject, block);
-                _objectToRenderer_mayContainNullObjects.Add(bakedObject, bakedObject.TryGetComponent<Renderer>(out var result) ? result : null);
+                Visit(context);
+            }
+            else
+            {
+                // The orchestrator of a scene is its own context, with no children: the controls are anywhere in its scene.
+                foreach (var root in gameObject.scene.GetRootGameObjects()) Visit(root.transform);
             }
 
-            return block;
-        }
-
-        /// Inform the orchestrator that the material property block needs to be applied on the object.
-        public void StagePropertyBlock(GameObject bakedObject)
-        {
-            _stagedBlocks.Add(bakedObject);
-        }
-
-        public void SetMaterialTexture(GameObject bakedObject, int propertyId, Texture texture)
-        {
-            if (!_objectToRenderer_mayContainNullObjects.TryGetValue(bakedObject, out var renderer) || renderer == null) return;
-            if (!_rendererToInstancedMaterials.TryGetValue(renderer, out var materials))
+            void Visit(Transform current)
             {
-                _rendererToOriginalMaterials.Add(renderer, renderer.sharedMaterials);
-                materials = renderer.materials;
-                _rendererToInstancedMaterials.Add(renderer, materials);
-            }
-            foreach (var material in materials)
-            {
-                if (material != null) material.SetTexture(propertyId, texture);
+                current.GetComponents(controls);
+                foreach (var control in controls) _controlPriority[control] = index++;
+                for (var i = 0; i < current.childCount; i++) Visit(current.GetChild(i));
             }
         }
 
         public bool IsMeasurementAddress(int addressId)
         {
-            _measurementAddressIds ??= HVR_VixxyUtil.FindAllMeasurementAddresses(context.GetComponentsInChildren<HVRMeasure>(true).ToList())
+            _measurementAddressIds ??= HVR_VixxyUtil.FindAllMeasurementAddresses(Context().GetComponentsInChildren<HVRMeasure>(true).ToList())
                 .Select(HVRAddress.AddressToId)
                 .ToHashSet();
 
@@ -482,16 +453,6 @@ namespace HVR.Vixxy
             {
                 _builtInAddressesNullable.Destroy();
             }
-            foreach (var pair in _rendererToInstancedMaterials)
-            {
-                if (pair.Key != null) pair.Key.sharedMaterials = _rendererToOriginalMaterials[pair.Key];
-                foreach (var material in pair.Value)
-                {
-                    if (material != null) Destroy(material);
-                }
-            }
-            _rendererToInstancedMaterials.Clear();
-            _rendererToOriginalMaterials.Clear();
             HVRVixxyPersistentStore.FlushNow();
         }
     }

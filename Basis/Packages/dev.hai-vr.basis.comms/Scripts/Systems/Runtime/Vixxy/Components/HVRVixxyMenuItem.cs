@@ -55,7 +55,12 @@ namespace HVR.Vixxy
 
             _value = control != null ? control.defaultValue : 0f;
 
-            if (control != null && isActiveAndEnabled) StartCoroutine(RestoreNextFrame());
+            // The menu item restores its value whatever its own enabled state: an inactive object cannot run a coroutine, so the comms runs it.
+            if (control != null)
+            {
+                MonoBehaviour host = isActiveAndEnabled ? this : _comms;
+                if (host != null && host.isActiveAndEnabled) host.StartCoroutine(RestoreNextFrame());
+            }
         }
 
         public void OnHVRReadyBothAvatarAndNetwork(bool isWearer)

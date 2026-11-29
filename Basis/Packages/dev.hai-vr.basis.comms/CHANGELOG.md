@@ -1,6 +1,14 @@
 Changelog
 =====
 
+## 2026-11-21
+
+New additions:
+- Add material swaps in Vixxy: a Material property named m_Materials.Array.data[N] replaces the material of slot N of a renderer.
+
+Changes:
+- Vixxy controls no longer depend on their own enabled state, or the active state of their GameObject and its parents.
+
 ## 2025-05-21
 
 *Authored by Haï~*
