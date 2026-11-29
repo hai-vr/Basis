@@ -17,6 +17,9 @@ namespace HVR.Basis.Comms
         // The high frequency packet is one AdditionalAvatarData entry, which cannot exceed 255 bytes: a 2-byte header plus one byte per variable.
         // Going over that limit would drop the whole packet. Variables beyond this limit stay on low frequency.
         private const int MaximumNumberOfHighFrequencyVariables = 240;
+        // A variable is upgraded to high frequency once its value has changed this many times within this span of time.
+        private const int ChangesRequiredForUpgrade = 120;
+        private const double UpgradeWindowSeconds = 60;
 
         private const bool PrintDebug = false;
         private const bool PrintUnknownHighFrequencyEveryFrame = false;
@@ -203,10 +206,19 @@ namespace HVR.Basis.Comms
                             System.Threading.Interlocked.Increment(ref global::Basis.Scripts.Networking.NetworkedAvatar.BasisAdditionalDataDebugCapture.HvrWearerNewValues);
                         }
                         _addressIdsWithNewValue.Add(addressId);
-                        holder.numberOfUpdates += 1;
-                        if (holder.numberOfUpdates == 100)
+                        // The count stays at the threshold once reached, so each variable is only queued for upgrade once.
+                        if (holder.changesInWindow < ChangesRequiredForUpgrade)
                         {
-                            _temp_addressIdsThatNeedUpgrade.Add(addressId);
+                            if (Time.timeAsDouble - holder.windowStartTime > UpgradeWindowSeconds)
+                            {
+                                holder.windowStartTime = Time.timeAsDouble;
+                                holder.changesInWindow = 0;
+                            }
+                            holder.changesInWindow++;
+                            if (holder.changesInWindow == ChangesRequiredForUpgrade)
+                            {
+                                _temp_addressIdsThatNeedUpgrade.Add(addressId);
+                            }
                         }
 
                         holder.currentValue = value;
@@ -550,7 +562,8 @@ namespace HVR.Basis.Comms
                 public object currentValue;
                 public object lastTransmittedValue;
                 public object valueWithGreatestDeltaSinceLastTransmittedValue;
-                public int numberOfUpdates;
+                public double windowStartTime;
+                public int changesInWindow;
             }
         }
 
