@@ -1,7 +1,7 @@
 Changelog
 =====
 
-## 2026-11-21
+## 1.0.0 - 2026-11-29
 
 New additions:
 - Add Basis Mesh Regions: named regions of a renderer's mesh that Vixxy can hide and show at run time, in every Mesh LOD level.
