@@ -1,6 +1,8 @@
 ﻿using System;
 using System.Collections.Generic;
 using NUnit.Framework;
+using UnityEngine.TestTools.Constraints;
+using Is = UnityEngine.TestTools.Constraints.Is;
 
 namespace HVR.Basis.Comms.Tests
 {
@@ -299,6 +301,47 @@ namespace HVR.Basis.Comms.Tests
             {
                 Assert.AreEqual(input.networkIds[i], resultDeserialized.networkIds[i]);
             }
+        }
+
+        [Test]
+        public void The_shared_writer_does_not_change_the_packets_already_serialized()
+        {
+            var first = new HVRPacket_DowngradeFloatToLowFrequency { layoutVersion = 1, networkIds = new List<ushort> { 10, 11 } }.Serialize(false);
+            var copy = (byte[])first.Clone();
+            var second = new HVRPacket_DowngradeFloatToLowFrequency { layoutVersion = 2, networkIds = new List<ushort> { 300 } }.Serialize(true);
+
+            CollectionAssert.AreEqual(copy, first);
+            CollectionAssert.AreEqual(new byte[] { second[0], 2, 44, 1 }, second);
+        }
+
+        [Test]
+        public void Deserializing_into_a_reused_packet_replaces_its_contents_without_allocating()
+        {
+            var longer = new ArraySegment<byte>(new HVRPacket_UpdatedVariables_Mixed
+            {
+                timingSteps = 1,
+                numberOfZeroes = 1,
+                networkIds = new List<ushort> { 1, 2 },
+                other = new List<HVRPacket_UpdatedVariables_Mixed.Inner_UpdatedValue> { new() { networkId = 3, value = 0.25f }, new() { networkId = 4, value = 0.5f } }
+            }.Serialize(false));
+            var shorter = new ArraySegment<byte>(new HVRPacket_UpdatedVariables_Mixed
+            {
+                timingSteps = 2,
+                numberOfZeroes = 0,
+                networkIds = new List<ushort> { 5 },
+                other = new List<HVRPacket_UpdatedVariables_Mixed.Inner_UpdatedValue> { new() { networkId = 6, value = 0.75f } }
+            }.Serialize(false));
+            var reused = new HVRPacket_UpdatedVariables_Mixed();
+
+            Assert.IsTrue(HVRPacket_UpdatedVariables_Mixed.TryDeserialize(false, longer, out _, reused));
+            Assert.IsTrue(HVRPacket_UpdatedVariables_Mixed.TryDeserialize(false, shorter, out var result, reused));
+
+            Assert.AreSame(reused, result);
+            CollectionAssert.AreEqual(new ushort[] { 5 }, result.networkIds);
+            Assert.AreEqual(1, result.other.Count);
+            Assert.AreEqual(6, result.other[0].networkId);
+            Assert.AreEqual(0.75f, result.other[0].value);
+            Assert.That(() => { HVRPacket_UpdatedVariables_Mixed.TryDeserialize(false, longer, out _, reused); }, Is.Not.AllocatingGCMemory());
         }
     }
 }

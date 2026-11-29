@@ -151,6 +151,7 @@ namespace HVR.Vixxy
             return false;
         }
 
+        private readonly HashSet<int> L_systemAddresses = new(); // is field due to PR guidelines
         internal void SimulateTick()
         {
             if (!_anythingNeedsUpdating && !_needsReevaluateSystemAddresses && _actuatorsToUpdateThisTick.Count == 0) return;
@@ -158,11 +159,16 @@ namespace HVR.Vixxy
 
             if (_needsReevaluateSystemAddresses)
             {
-                var systemAddresses = _addressIdToActuators.Keys
-                    .Concat(_addressIdToAggregators.Keys)
-                    .Distinct()
-                    .Where(HVRAddress.IsSystemAddressId)
-                    .ToHashSet();
+                var systemAddresses = L_systemAddresses;
+                systemAddresses.Clear();
+                foreach (var addressId in _addressIdToActuators.Keys)
+                {
+                    if (HVRAddress.IsSystemAddressId(addressId)) systemAddresses.Add(addressId);
+                }
+                foreach (var addressId in _addressIdToAggregators.Keys)
+                {
+                    if (HVRAddress.IsSystemAddressId(addressId)) systemAddresses.Add(addressId);
+                }
 
                 if (systemAddresses.Count > 0 && _builtInAddressesNullable == null)
                 {

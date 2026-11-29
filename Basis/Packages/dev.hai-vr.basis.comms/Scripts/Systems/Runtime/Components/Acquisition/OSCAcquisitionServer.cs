@@ -68,8 +68,8 @@ namespace HVR.Basis.Comms
 
         private sealed class SubscriptionSnapshot
         {
-            public HashSet<string> ExactAddresses { get; } = new HashSet<string>(StringComparer.Ordinal);
-            public HashSet<string> PrefixAddresses { get; } = new HashSet<string>(StringComparer.Ordinal);
+            public readonly HashSet<string> ExactAddresses = new HashSet<string>(StringComparer.Ordinal);
+            public readonly HashSet<string> PrefixAddresses = new HashSet<string>(StringComparer.Ordinal);
         }
 
         private void OnEnable()

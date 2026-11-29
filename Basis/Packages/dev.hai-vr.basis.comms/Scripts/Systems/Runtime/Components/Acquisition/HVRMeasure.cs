@@ -58,6 +58,7 @@ namespace HVR.Basis.Comms
         [NonSerialized] internal bool DebugForceUpdate;
         private bool _isFirstDerivative;
         private Vector3 _previousVectorInAnySpace;
+        private Action _tick;
 
         public void PruneUnusedReferences()
         {
@@ -155,9 +156,14 @@ namespace HVR.Basis.Comms
             LastSentValue = HVR_VixxyUtil.BogusInitializationNumber;
             LastIntermediateValue = HVR_VixxyUtil.BogusInitializationNumber;
             _isFirstDerivative = true;
+
+            _tick ??= Measure;
+            HVRCommsUpdateDriver.RegisterMeasure(_tick);
         }
 
-        private void Update()
+        private void OnDisable() => HVRCommsUpdateDriver.UnregisterMeasure(_tick);
+
+        private void Measure()
         {
             if (_comms == null) return;
 
@@ -191,7 +197,8 @@ namespace HVR.Basis.Comms
             else if (measurementType == HVRMeasureType.Angle)
             {
                 var to2 = target2 != null ? target2 : transform;
-                var angleDeg = Vector3.Angle(to.position - from.position, to2.position - from.position);
+                var fromPosition = from.position;
+                var angleDeg = Vector3.Angle(to.position - fromPosition, to2.position - fromPosition);
                 var intermediateValue = angleDeg;
 
                 ProcessAndSubmit(intermediateValue, true);
@@ -276,22 +283,23 @@ namespace HVR.Basis.Comms
                 else
                 {
                     // If we don't need an actual raycast, just use the physics intersection methods.
+                    var fromPosition = from.position;
                     bool hit;
                     if (!raycastIsSpherecast || physicsSphereRadius <= 0f)
                     {
-                        var endPosition = CalculateEndPositionInWorldSpace(from, raycastDirectionInWorldSpace, allowedMaximumDistanceInWorldSpace);
-                        hit = Physics.Linecast(from.position, endPosition);
+                        var endPosition = CalculateEndPositionInWorldSpace(fromPosition, raycastDirectionInWorldSpace, allowedMaximumDistanceInWorldSpace);
+                        hit = Physics.Linecast(fromPosition, endPosition);
                     }
                     else
                     {
                         if (allowedMaximumDistanceInWorldSpace == 0f)
                         {
-                            hit = Physics.CheckSphere(from.position, CalculateSpherecastRadiusInWorldSpace(unit));
+                            hit = Physics.CheckSphere(fromPosition, CalculateSpherecastRadiusInWorldSpace(unit));
                         }
                         else
                         {
-                            var endPosition = CalculateEndPositionInWorldSpace(from, raycastDirectionInWorldSpace, allowedMaximumDistanceInWorldSpace);
-                            hit = Physics.CheckCapsule(from.position, endPosition, CalculateSpherecastRadiusInWorldSpace(unit));
+                            var endPosition = CalculateEndPositionInWorldSpace(fromPosition, raycastDirectionInWorldSpace, allowedMaximumDistanceInWorldSpace);
+                            hit = Physics.CheckCapsule(fromPosition, endPosition, CalculateSpherecastRadiusInWorldSpace(unit));
                         }
                     }
 
@@ -302,9 +310,9 @@ namespace HVR.Basis.Comms
             if (_isFirstDerivative) _isFirstDerivative = false;
         }
 
-        private static Vector3 CalculateEndPositionInWorldSpace(Transform from, Vector3 transformationVectorInWorldSpace, float allowedMaximumDistanceInWorldSpace)
+        private static Vector3 CalculateEndPositionInWorldSpace(Vector3 fromPosition, Vector3 transformationVectorInWorldSpace, float allowedMaximumDistanceInWorldSpace)
         {
-            return from.position + transformationVectorInWorldSpace * allowedMaximumDistanceInWorldSpace;
+            return fromPosition + transformationVectorInWorldSpace * allowedMaximumDistanceInWorldSpace;
         }
 
         private float CalculateSpherecastRadiusInWorldSpace(float transformerUnit)

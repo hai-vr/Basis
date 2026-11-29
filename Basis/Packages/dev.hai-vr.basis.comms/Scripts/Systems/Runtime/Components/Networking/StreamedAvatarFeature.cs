@@ -99,26 +99,6 @@ namespace HVR.Basis.Comms
             _queuedSeconds += message.DeltaTime;
         }
 
-        private void Update()
-        {
-            if (isWearer)
-            {
-                if (BasisNetworkConnection.LocalPlayerIsConnected)
-                {
-                    OnSender();
-                }
-                else
-                {
-                    _timeLeft = 0;
-                    return;
-                }
-            }
-            else
-            {
-                OnReceiver();
-            }
-        }
-
         private void OnSender()
         {
             _timeLeft += Time.deltaTime;

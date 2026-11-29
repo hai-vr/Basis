@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Text;
+using Unity.Scripting.LifecycleManagement;
 
 namespace HVR.Basis.Comms
 {
@@ -21,7 +22,7 @@ namespace HVR.Basis.Comms
             public ushort networkId;
             public bool needsInterpolation;
             public byte variableTypeCode;
-            public object initialValue;
+            public float initialValue;
         }
 
         internal class Inner_NewQuickVariable
@@ -33,7 +34,7 @@ namespace HVR.Basis.Comms
 
         public byte[] Serialize(bool needsUshortAddresses)
         {
-            var writer = new HVRNetWriter(needsUshortAddresses);
+            var writer = HVRNetWriter.Shared(needsUshortAddresses);
             writer.WriteByte(packetType);
 
             writer.WriteUshort((ushort)newGeneralVariables.Count);
@@ -44,7 +45,7 @@ namespace HVR.Basis.Comms
                 writer.WriteAddress(holder.networkId);
                 writer.WriteByte(holder.needsInterpolation ? (byte)1 : (byte)0);
                 writer.WriteByte(holder.variableTypeCode);
-                writer.WriteFloat((float)holder.initialValue);
+                writer.WriteFloat(holder.initialValue);
             }
 
             writer.WriteUshort((ushort)floatZero.Count);
@@ -143,7 +144,7 @@ namespace HVR.Basis.Comms
 
         public byte[] Serialize(bool needsUshortAddresses)
         {
-            var writer = new HVRNetWriter(needsUshortAddresses);
+            var writer = HVRNetWriter.Shared(needsUshortAddresses);
             writer.WriteByte(packetType);
             writer.WriteByte(timingSteps);
 
@@ -155,7 +156,8 @@ namespace HVR.Basis.Comms
             return writer.ToArray();
         }
 
-        public static bool TryDeserialize(bool needsUshortAddresses, ArraySegment<byte> data, byte packetType, out HVRPacket_UpdatedVariables_ZeroesOrOnes result)
+        /// Pass the previous packet as reuse to deserialize without allocating; its contents are overwritten.
+        public static bool TryDeserialize(bool needsUshortAddresses, ArraySegment<byte> data, byte packetType, out HVRPacket_UpdatedVariables_ZeroesOrOnes result, HVRPacket_UpdatedVariables_ZeroesOrOnes reuse = null)
         {
             try
             {
@@ -164,12 +166,11 @@ namespace HVR.Basis.Comms
                 var receivedPacketType = reader.ReadByte();
                 var timingSteps = reader.ReadByte();
 
-                result = new HVRPacket_UpdatedVariables_ZeroesOrOnes
-                {
-                    packetType = packetType,
-                    timingSteps = timingSteps,
-                    networkIds = new List<ushort>()
-                };
+                result = reuse ?? new HVRPacket_UpdatedVariables_ZeroesOrOnes();
+                result.packetType = packetType;
+                result.timingSteps = timingSteps;
+                result.networkIds ??= new List<ushort>();
+                result.networkIds.Clear();
 
                 while (!reader.IsExhausted)
                 {
@@ -196,7 +197,7 @@ namespace HVR.Basis.Comms
 
         public byte[] Serialize(bool needsUshortAddresses)
         {
-            var writer = new HVRNetWriter(needsUshortAddresses);
+            var writer = HVRNetWriter.Shared(needsUshortAddresses);
             writer.WriteByte(packetType);
             writer.WriteByte(timingSteps);
 
@@ -210,7 +211,8 @@ namespace HVR.Basis.Comms
             return writer.ToArray();
         }
 
-        public static bool TryDeserialize(bool needsUshortAddresses, ArraySegment<byte> data, out HVRPacket_UpdatedVariables_ZeroesAndOnes result)
+        /// Pass the previous packet as reuse to deserialize without allocating; its contents are overwritten.
+        public static bool TryDeserialize(bool needsUshortAddresses, ArraySegment<byte> data, out HVRPacket_UpdatedVariables_ZeroesAndOnes result, HVRPacket_UpdatedVariables_ZeroesAndOnes reuse = null)
         {
             try
             {
@@ -220,12 +222,11 @@ namespace HVR.Basis.Comms
                 var timingSteps = reader.ReadByte();
                 var numberOfZeroes = reader.ReadUshort();
 
-                result = new HVRPacket_UpdatedVariables_ZeroesAndOnes
-                {
-                    timingSteps = timingSteps,
-                    numberOfZeroes = numberOfZeroes,
-                    networkIds = new List<ushort>()
-                };
+                result = reuse ?? new HVRPacket_UpdatedVariables_ZeroesAndOnes();
+                result.timingSteps = timingSteps;
+                result.numberOfZeroes = numberOfZeroes;
+                result.networkIds ??= new List<ushort>();
+                result.networkIds.Clear();
 
                 while (!reader.IsExhausted)
                 {
@@ -251,15 +252,15 @@ namespace HVR.Basis.Comms
         public List<ushort> networkIds;
         public List<Inner_UpdatedValue> other;
 
-        internal class Inner_UpdatedValue
+        internal struct Inner_UpdatedValue
         {
             public ushort networkId;
-            public object value;
+            public float value;
         }
 
         public byte[] Serialize(bool needsUshortAddresses)
         {
-            var writer = new HVRNetWriter(needsUshortAddresses);
+            var writer = HVRNetWriter.Shared(needsUshortAddresses);
             writer.WriteByte(packetType);
             writer.WriteByte(timingSteps);
 
@@ -275,13 +276,14 @@ namespace HVR.Basis.Comms
             foreach (var updatedValue in other)
             {
                 writer.WriteAddress(updatedValue.networkId);
-                writer.WriteFloat((float)updatedValue.value);
+                writer.WriteFloat(updatedValue.value);
             }
 
             return writer.ToArray();
         }
 
-        public static bool TryDeserialize(bool needsUshortAddresses, ArraySegment<byte> data, out HVRPacket_UpdatedVariables_Mixed result)
+        /// Pass the previous packet as reuse to deserialize without allocating; its contents are overwritten.
+        public static bool TryDeserialize(bool needsUshortAddresses, ArraySegment<byte> data, out HVRPacket_UpdatedVariables_Mixed result, HVRPacket_UpdatedVariables_Mixed reuse = null)
         {
             try
             {
@@ -292,19 +294,19 @@ namespace HVR.Basis.Comms
                 var numberOfZeroes = reader.ReadUshort();
                 var networkIdsCount = reader.ReadUshort();
 
-                result = new HVRPacket_UpdatedVariables_Mixed
-                {
-                    timingSteps = timingSteps,
-                    numberOfZeroes = numberOfZeroes,
-                    networkIds = new List<ushort>((int)networkIdsCount)
-                };
+                result = reuse ?? new HVRPacket_UpdatedVariables_Mixed();
+                result.timingSteps = timingSteps;
+                result.numberOfZeroes = numberOfZeroes;
+                result.networkIds ??= new List<ushort>((int)networkIdsCount);
+                result.networkIds.Clear();
 
                 for (var i = 0; i < networkIdsCount; i++)
                 {
                     result.networkIds.Add(reader.ReadAddress());
                 }
 
-                result.other = new List<Inner_UpdatedValue>();
+                result.other ??= new List<Inner_UpdatedValue>();
+                result.other.Clear();
 
                 while (!reader.IsExhausted)
                 {
@@ -337,7 +339,7 @@ namespace HVR.Basis.Comms
 
         public byte[] Serialize(bool needsUshortAddresses)
         {
-            var writer = new HVRNetWriter(needsUshortAddresses);
+            var writer = HVRNetWriter.Shared(needsUshortAddresses);
             writer.WriteByte(packetType);
             writer.WriteByte(layoutVersion);
 
@@ -394,7 +396,7 @@ namespace HVR.Basis.Comms
 
         public byte[] Serialize(bool needsUshortAddresses)
         {
-            var writer = new HVRNetWriter(needsUshortAddresses);
+            var writer = HVRNetWriter.Shared(needsUshortAddresses);
             writer.WriteByte(packetType);
             writer.WriteByte(layoutVersion);
 
@@ -445,7 +447,9 @@ namespace HVR.Basis.Comms
 
     internal class HVRNetWriter
     {
-        private readonly bool _needsUshortAddresses;
+        [NoAutoStaticsCleanup] private static HVRNetWriter _shared;
+
+        private bool _needsUshortAddresses;
         private byte[] _buffer;
         private int _offset;
 
@@ -454,6 +458,16 @@ namespace HVR.Basis.Comms
             _needsUshortAddresses = needsUshortAddresses;
             _buffer = new byte[4096];
             _offset = 0;
+        }
+
+        /// The writer reused by the packets, so that sending does not allocate a new buffer every time. Main thread only, and
+        /// ToArray must be called before the next packet is written.
+        public static HVRNetWriter Shared(bool needsUshortAddresses)
+        {
+            _shared ??= new HVRNetWriter(needsUshortAddresses);
+            _shared._needsUshortAddresses = needsUshortAddresses;
+            _shared._offset = 0;
+            return _shared;
         }
 
         public byte[] ToArray()
@@ -487,18 +501,17 @@ namespace HVR.Basis.Comms
         public void WriteFloat(float value)
         {
             EnsureCapacity(4);
-            var valueBytes = BitConverter.GetBytes(value);
-            Buffer.BlockCopy(valueBytes, 0, _buffer, _offset, 4);
+            BitConverter.TryWriteBytes(new Span<byte>(_buffer, _offset, 4), value);
             _offset += 4;
         }
 
         public void WriteString(string value)
         {
-            var bytes = Encoding.UTF8.GetBytes(value);
-            WriteUshort((ushort)bytes.Length);
-            EnsureCapacity(bytes.Length);
-            Buffer.BlockCopy(bytes, 0, _buffer, _offset, bytes.Length);
-            _offset += bytes.Length;
+            var byteCount = Encoding.UTF8.GetByteCount(value);
+            WriteUshort((ushort)byteCount);
+            EnsureCapacity(byteCount);
+            Encoding.UTF8.GetBytes(value, 0, value.Length, _buffer, _offset);
+            _offset += byteCount;
         }
 
         public void WriteAddress(ushort networkId)
@@ -512,7 +525,8 @@ namespace HVR.Basis.Comms
         }
     }
 
-    internal class HVRNetReader
+    /// A struct, so that reading a packet does not allocate.
+    internal struct HVRNetReader
     {
         private readonly bool _needsUshortAddresses;
         private readonly byte[] _buffer;

@@ -318,7 +318,8 @@ namespace Basis.EventDriver
 
             using (Prof.OscAcquisition.Auto())
             {
-                OSCAcquisitionServer.Simulate();
+                try { OSCAcquisitionServer.Simulate(); }
+                catch (Exception ex) { BasisDebug.LogErrorOnce($"OSCAcquisitionServer.Simulate failed: {ex}", BasisDebug.LogTag.Event); }
             }
             using (Prof.PerformanceLimits.Auto())
             {

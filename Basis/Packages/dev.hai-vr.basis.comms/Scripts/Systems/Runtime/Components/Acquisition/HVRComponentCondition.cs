@@ -145,13 +145,23 @@ namespace HVR.Basis.Comms
 
         private static readonly Dictionary<Type, Func<Component, bool>> EnabledGetters = new();
 
+        private static readonly MethodInfo TypedGetterMethod = typeof(HVRComponentCondition).GetMethod(nameof(TypedGetter), BindingFlags.NonPublic | BindingFlags.Static);
+
+        /// A delegate on the getter itself: reading it through PropertyInfo.GetValue would box the bool every frame.
+        [UnityEngine.Scripting.Preserve]
+        private static Func<Component, bool> TypedGetter<T>(MethodInfo getMethod) where T : Component
+        {
+            var typed = (Func<T, bool>)getMethod.CreateDelegate(typeof(Func<T, bool>));
+            return component => typed((T)component);
+        }
+
         /// Other types with a public bool "enabled" property; null when the type has none.
         private static Func<Component, bool> EnabledGetterOf(Type type)
         {
             if (EnabledGetters.TryGetValue(type, out var getter)) return getter;
             var property = type.GetProperty("enabled", BindingFlags.Public | BindingFlags.Instance);
             getter = property != null && property.PropertyType == typeof(bool) && property.CanRead && property.GetIndexParameters().Length == 0
-                ? component => (bool)property.GetValue(component)
+                ? (Func<Component, bool>)TypedGetterMethod.MakeGenericMethod(type).Invoke(null, new object[] { property.GetGetMethod() })
                 : null;
             EnabledGetters[type] = getter;
             return getter;

@@ -33,8 +33,8 @@ namespace HVR.Basis.Comms
                 OwnerIds = ownerIds;
             }
 
-            public string Prefix { get; }
-            public EntityId[] OwnerIds { get; }
+            public readonly string Prefix;
+            public readonly EntityId[] OwnerIds;
         }
 
         [NoAutoStaticsCleanup]
@@ -62,12 +62,12 @@ namespace HVR.Basis.Comms
                 ResolvedPathCache = new ConcurrentDictionary<string, EntityId[]>(StringComparer.Ordinal);
             }
 
-            public Dictionary<EntityId, Action<OscMessage>> Handlers { get; }
-            public Dictionary<EntityId, Action<int, float>> AddressHandlers { get; }
-            public Dictionary<string, EntityId[]> ExactRoutes { get; }
-            public PrefixRoute[] PrefixRoutes { get; }
-            public EntityId[] ReceiveAllRoutes { get; }
-            public ConcurrentDictionary<string, EntityId[]> ResolvedPathCache { get; }
+            public readonly Dictionary<EntityId, Action<OscMessage>> Handlers;
+            public readonly Dictionary<EntityId, Action<int, float>> AddressHandlers;
+            public readonly Dictionary<string, EntityId[]> ExactRoutes;
+            public readonly PrefixRoute[] PrefixRoutes;
+            public readonly EntityId[] ReceiveAllRoutes;
+            public readonly ConcurrentDictionary<string, EntityId[]> ResolvedPathCache;
 
             public bool HasRoutes =>
                 ReceiveAllRoutes.Length > 0 ||

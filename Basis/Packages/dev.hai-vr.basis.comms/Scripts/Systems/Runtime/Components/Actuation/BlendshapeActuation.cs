@@ -199,7 +199,7 @@ namespace HVR.Basis.Comms
 
             if (_addessIdToBaseIndex.Count > MaxAddresses)
             {
-                Debug.LogError($"Exceeded max {MaxAddresses} addresses allowed in an actuator.");
+                HVRLogging.LimitReached($"Exceeded max {MaxAddresses} addresses allowed in an actuator.");
                 enabled = false;
                 return;
             }

@@ -16,11 +16,13 @@ namespace HVR.Basis.Comms
     [NoAutoStaticsCleanup]
     public static class HVRCommsUpdateDriver
     {
+        private static readonly TickList<Action> Measures = new();
         private static readonly TickList<HVRVixxyOrchestrator> Orchestrators = new();
         private static readonly TickList<FaceTrackingActivityRelay> ActivityRelays = new();
         private static readonly TickList<HVRVariableNetworking> VariableNetworkers = new();
         private static readonly TickList<EyeTrackingBoneActuation> EyeActuations = new();
 
+        private static readonly ProfilerMarker MeasureMarker = new ProfilerMarker("HVRComms.Measure");
         private static readonly ProfilerMarker VixxyMarker = new ProfilerMarker("HVRComms.VixxyOrchestrator");
         private static readonly ProfilerMarker LayeredControlMarker = new ProfilerMarker("HVRComms.BasisLayeredControl");
         private static readonly ProfilerMarker ComponentConditionMarker = new ProfilerMarker("HVRComms.ComponentCondition");
@@ -28,6 +30,10 @@ namespace HVR.Basis.Comms
         private static readonly ProfilerMarker ActivityMarker = new ProfilerMarker("HVRComms.FaceTrackingActivity");
         private static readonly ProfilerMarker VariableNetworkingMarker = new ProfilerMarker("HVRComms.VariableNetworking");
         private static readonly ProfilerMarker EyeActuationMarker = new ProfilerMarker("HVRComms.EyeTrackingBoneActuation");
+
+        /// HVRMeasure registers its own private tick, so that the method does not need to be visible here.
+        internal static void RegisterMeasure(Action tick) => Measures.Add(tick);
+        internal static void UnregisterMeasure(Action tick) => Measures.Remove(tick);
 
         internal static void Register(HVRVixxyOrchestrator instance) => Orchestrators.Add(instance);
         internal static void Unregister(HVRVixxyOrchestrator instance) => Orchestrators.Remove(instance);
@@ -54,12 +60,13 @@ namespace HVR.Basis.Comms
         }
 
         /// <summary>
-        /// Eye actuation, Vixxy orchestration and face-tracking activity, in that order.
+        /// Measures, eye actuation, Vixxy orchestration and face-tracking activity, in that order.
         /// Vixxy actuates blendshapes/materials here, so this must run before BasisBlendShapeDriver
         /// and before the avatar renders.
         /// </summary>
         public static void SimulateActuators()
         {
+            SimulateMeasures();
             SimulateEyeActuations();
             SimulateOrchestrators();
             SimulateLayeredControls();
@@ -67,6 +74,23 @@ namespace HVR.Basis.Comms
             SimulateMeshRegions();
             SimulateActivityRelays();
             HVRVixxyPersistentStore.Tick();
+        }
+
+        /// Runs first, so that the measured values drive the controls within the same frame.
+        public static void SimulateMeasures()
+        {
+            using (MeasureMarker.Auto())
+            {
+                var items = Measures.Snapshot(out var count);
+                for (var i = 0; i < count; i++)
+                {
+                    try { items[i](); }
+                    catch (Exception ex)
+                    {
+                        if (Measures.IsFirstFailure(items[i])) BasisDebug.LogError($"HVRMeasure update failed: {ex}", BasisDebug.LogTag.Avatar);
+                    }
+                }
+            }
         }
 
         public static void SimulateEyeActuations()
@@ -77,7 +101,10 @@ namespace HVR.Basis.Comms
                 for (var i = 0; i < count; i++)
                 {
                     try { items[i].SimulateTick(); }
-                    catch (Exception ex) { BasisDebug.LogError($"EyeTrackingBoneActuation update failed: {ex}"); }
+                    catch (Exception ex)
+                    {
+                        if (EyeActuations.IsFirstFailure(items[i])) BasisDebug.LogError($"EyeTrackingBoneActuation update failed: {ex}", BasisDebug.LogTag.Avatar);
+                    }
                 }
             }
         }
@@ -90,7 +117,10 @@ namespace HVR.Basis.Comms
                 for (var i = 0; i < count; i++)
                 {
                     try { items[i].SimulateTick(); }
-                    catch (Exception ex) { BasisDebug.LogError($"HVRVixxyOrchestrator update failed: {ex}"); }
+                    catch (Exception ex)
+                    {
+                        if (Orchestrators.IsFirstFailure(items[i])) BasisDebug.LogError($"HVRVixxyOrchestrator update failed: {ex}", BasisDebug.LogTag.Avatar);
+                    }
                 }
             }
         }
@@ -156,7 +186,10 @@ namespace HVR.Basis.Comms
                 for (var i = 0; i < count; i++)
                 {
                     try { items[i].SimulateTick(); }
-                    catch (Exception ex) { BasisDebug.LogError($"FaceTrackingActivityRelay update failed: {ex}"); }
+                    catch (Exception ex)
+                    {
+                        if (ActivityRelays.IsFirstFailure(items[i])) BasisDebug.LogError($"FaceTrackingActivityRelay update failed: {ex}", BasisDebug.LogTag.Avatar);
+                    }
                 }
             }
         }
@@ -175,7 +208,10 @@ namespace HVR.Basis.Comms
                 for (var i = 0; i < count; i++)
                 {
                     try { items[i].SimulateTick(deltaTime); }
-                    catch (Exception ex) { BasisDebug.LogError($"HVRVariableNetworking update failed: {ex}"); }
+                    catch (Exception ex)
+                    {
+                        if (VariableNetworkers.IsFirstFailure(items[i])) BasisDebug.LogError($"HVRVariableNetworking update failed: {ex}", BasisDebug.LogTag.Avatar);
+                    }
                 }
             }
         }
@@ -190,6 +226,10 @@ namespace HVR.Basis.Comms
             private T[] _array = Array.Empty<T>();
             private int _count;
             private bool _dirty;
+            private HashSet<T> _failed;
+
+            /// True once per registered item, so that an item which throws every frame is only logged once.
+            public bool IsFirstFailure(T item) => (_failed ??= new HashSet<T>()).Add(item);
 
             public void Add(T item)
             {
@@ -199,7 +239,9 @@ namespace HVR.Basis.Comms
 
             public void Remove(T item)
             {
-                if (_items.Remove(item)) _dirty = true;
+                if (!_items.Remove(item)) return;
+                _dirty = true;
+                _failed?.Remove(item);
             }
 
             public T[] Snapshot(out int count)
