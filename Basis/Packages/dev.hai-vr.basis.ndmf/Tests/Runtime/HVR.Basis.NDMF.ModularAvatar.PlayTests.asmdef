@@ -1,0 +1,33 @@
+{
+    "name": "HVR.Basis.NDMF.ModularAvatar.PlayTests",
+    "rootNamespace": "",
+    "references": [
+        "HVR.Basis.Comms",
+        "Basis.LayeredControl",
+        "nadena.dev.modular-avatar.core",
+        "nadena.dev.ndmf.runtime",
+        "BasisSDK",
+        "UnityEngine.TestRunner"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll",
+        "System.Collections.Immutable.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS",
+        "BASISNDMF_MA_IS_INSTALLED"
+    ],
+    "versionDefines": [
+        {
+            "name": "nadena.dev.modular-avatar",
+            "expression": "[1.19.0,2.0.0)",
+            "define": "BASISNDMF_MA_IS_INSTALLED"
+        }
+    ],
+    "noEngineReferences": false
+}

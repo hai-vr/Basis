@@ -1,0 +1,39 @@
+{
+    "name": "HVR.Basis.NDMF.ModularAvatar",
+    "rootNamespace": "",
+    "references": [
+        "nadena.dev.ndmf",
+        "nadena.dev.ndmf.runtime",
+        "nadena.dev.modular-avatar.core",
+        "HVR.Basis.Comms",
+        "HVR.Basis.Comms.Editor",
+        "BasisSDK",
+        "Unity.Burst",
+        "Unity.Mathematics"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "BASISNDMF_NDMF_IS_INSTALLED",
+        "BASISNDMF_MA_IS_INSTALLED"
+    ],
+    "versionDefines": [
+        {
+            "name": "nadena.dev.ndmf",
+            "expression": "",
+            "define": "BASISNDMF_NDMF_IS_INSTALLED"
+        },
+        {
+            "name": "nadena.dev.modular-avatar",
+            "expression": "[1.19.0,2.0.0)",
+            "define": "BASISNDMF_MA_IS_INSTALLED"
+        }
+    ],
+    "noEngineReferences": false
+}
