@@ -77,7 +77,6 @@ if [[ "$1" == "full" ]]; then
               Packages/dev.hai-vr.hvr.license-review:
               Packages/jp.keijiro.klak.spout:
               Packages/jp.keijiro.klak.syphon:
-              Packages/nuget.meamod.dns:
               Packages/org.basisvr.zstdsharp:
               Assets/AddressableAssetsData:
               Assets/Basis:

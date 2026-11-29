@@ -1,14 +1,11 @@
 using Unity.Scripting.LifecycleManagement;
 using System;
 using System.IO;
-using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading;
-using MeaMod.DNS.Model;
-using MeaMod.DNS.Multicast;
 using Newtonsoft.Json.Linq;
 
 namespace HVR.Osushi
@@ -25,7 +22,7 @@ namespace HVR.Osushi
         private int _vrcftHttpPort;
         private bool _isStarted;
         private volatile bool _isStopping;
-        private ServiceDiscovery _serviceDiscovery;
+        private OsushiMdns _mdns;
         private Thread _httpThread;
         private HttpListener _listener;
         private readonly object _serverLock = new object();
@@ -75,10 +72,11 @@ namespace HVR.Osushi
             _httpThread.Start();
 
             string instanceName = $"VRChat-Client-{new Random().Next(100_000, 999_999)}";
-            _serviceDiscovery = new ServiceDiscovery();
-            _serviceDiscovery.ServiceInstanceDiscovered += OnServiceInstanceDiscovered;
-            _serviceDiscovery.Advertise(new ServiceProfile(instanceName, OscJsonService, (ushort)httpPort, new[] { IPAddress.Loopback }));
-            _serviceDiscovery.Advertise(new ServiceProfile(instanceName, OscService, (ushort)_oscPort, new[] { IPAddress.Loopback }));
+            _mdns = new OsushiMdns(message => BasisDebug.LogWarning(message, BasisDebug.LogTag.LocalNetwork));
+            _mdns.InstanceDiscovered += OnServiceInstanceDiscovered;
+            _mdns.Advertise(instanceName, OscJsonService, (ushort)httpPort);
+            _mdns.Advertise(instanceName, OscService, (ushort)_oscPort);
+            _mdns.Start();
 
             // The code above is enough so that VRCFaceTracking can detect us if we started before VRCFaceTracking.
             // We need this so that VRCFaceTracking can detect us if our code runs AFTER VRCFaceTracking has already started.
@@ -89,8 +87,8 @@ namespace HVR.Osushi
         {
             try
             {
-                _serviceDiscovery?.QueryServiceInstances(OscJsonService);
-                _serviceDiscovery?.QueryServiceInstances(OscService);
+                _mdns?.Query(OscJsonService);
+                _mdns?.Query(OscService);
             }
             catch (Exception e)
             {
@@ -98,24 +96,19 @@ namespace HVR.Osushi
             }
         }
 
-        private void OnServiceInstanceDiscovered(object sender, ServiceInstanceDiscoveryEventArgs e)
+        private void OnServiceInstanceDiscovered(string instanceName, string serviceType, ushort port)
         {
             try
             {
-                var labels = e.ServiceInstanceName?.Labels;
-                if (labels == null || labels.Count < 3 || !labels[0].StartsWith(VrcftInstancePrefix, StringComparison.Ordinal)) return;
+                if (!instanceName.StartsWith(VrcftInstancePrefix, StringComparison.Ordinal)) return;
 
-                var records = e.Message?.AdditionalRecords;
-                var srv = records?.OfType<SRVRecord>().FirstOrDefault(r => r.Name == e.ServiceInstanceName) ?? records?.OfType<SRVRecord>().FirstOrDefault();
-                if (srv == null || srv.Port == 0) return;
-
-                if (labels[1] == "_osc" && labels[2] == "_udp")
+                if (serviceType == OscService)
                 {
-                    SetVrcftOscPort(srv.Port);
+                    SetVrcftOscPort(port);
                 }
-                else if (labels[1] == "_oscjson" && labels[2] == "_tcp" && Interlocked.Exchange(ref _vrcftHttpPort, srv.Port) != srv.Port)
+                else if (serviceType == OscJsonService && Interlocked.Exchange(ref _vrcftHttpPort, port) != port)
                 {
-                    _ = QueryVrcftHostInfoAsync(srv.Port);
+                    _ = QueryVrcftHostInfoAsync(port);
                 }
             }
             catch (Exception ex)
@@ -184,14 +177,14 @@ namespace HVR.Osushi
 
             _httpThread = null;
 
-            if (_serviceDiscovery != null)
+            if (_mdns != null)
             {
-                _serviceDiscovery.ServiceInstanceDiscovered -= OnServiceInstanceDiscovered;
-                _serviceDiscovery.Dispose();
+                _mdns.InstanceDiscovered -= OnServiceInstanceDiscovered;
+                _mdns.Dispose();
             }
             _vrcftOscPort = 0;
             _vrcftHttpPort = 0;
-            _serviceDiscovery = null;
+            _mdns = null;
             _isStopping = false;
         }
 

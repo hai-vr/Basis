@@ -133,7 +133,6 @@ This project includes third-party software under the following licenses:
 - [RNNoise.Net](https://github.com/Yellow-Dog-Man/RNNoise.Net) - Copyright 2023 Yellow Dog Man Studios. See `Basis/Packages/com.xiph.rnnoise/LICENSE`
 - [HVR Basis Comms](https://github.com/BasisVR/Basis/tree/developer/Basis/Packages/dev.hai-vr.basis.comms) - Copyright 2025 Hai~ and MR LUKE B DOOLAN. See `Basis/Packages/dev.hai-vr.basis.comms/LICENSE`
 - [HVR Basis NDMF](https://github.com/BasisVR/Basis/tree/developer/Basis/Packages/dev.hai-vr.basis.ndmf) - Copyright (c) 2025 Haï~. See `Basis/Packages/dev.hai-vr.basis.ndmf/LICENSE`
-- [MeaMod.DNS](https://github.com/meamod/MeaMod.DNS) - Copyright 2021 James Weston. See `Basis/Packages/nuget.meamod.dns/LICENSE`
 - [Newtonsoft.Json](https://github.com/JamesNK/Newtonsoft.Json) - Copyright 2007 James Newton-King. See `Basis/Packages/org.basisvr.newtonsoft.json/LICENSE`
 - [BouncyCastle](https://github.com/bcgit/bc-csharp) - Copyright 2000-2024 The Legion of the Bouncy Castle Inc. See `Basis/Packages/org.basisvr.bouncycastle/LICENSE`
 - [Base128](https://github.com/Wojmik/Base128) - See `Basis/Packages/org.basisvr.base128/LICENSE`

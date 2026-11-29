@@ -14,8 +14,7 @@
     "vpmDependencies": {
         "com.basis.framework": "0.0.1",
         "com.basis.sdk": "0.0.1",
-        "com.basis.server": "1.0.0",
-        "nuget.meamod.dns": "1.0.71"
+        "com.basis.server": "1.0.0"
     },
     "url": "https://docs.hai-vr.dev/docs/basis",
     "documentationUrl": "https://docs.hai-vr.dev/docs/basis",
