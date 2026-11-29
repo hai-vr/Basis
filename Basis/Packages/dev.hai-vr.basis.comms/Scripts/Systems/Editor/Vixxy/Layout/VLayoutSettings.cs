@@ -1,13 +1,14 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using HVR.Basis.Comms;
-using HVR.Basis.Comms.Editor;
 using UnityEditor;
 using UnityEditor.IMGUI.Controls;
+using UnityEditor.UIElements;
 using UnityEditorInternal;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace HVR.Vixxy.Editor
 {
@@ -38,14 +39,16 @@ namespace HVR.Vixxy.Editor
             }
         }
 
-        public bool LayoutSettings()
+        public VisualElement BuildSettings()
         {
-            EditorGUILayout.PropertyField(serializedObject.FindProperty(nameof(HVRVixxyControl.transition)));
+            var root = new VisualElement();
+            if (IsSliderMenuDriven()) root.Add(DefaultValueSlider());
+            root.Add(new PropertyField(serializedObject.FindProperty(nameof(HVRVixxyControl.transition))));
             if (my.transition == HVRVixxyTransitionMode.Simplified)
             {
-                EditorGUILayout.PropertyField(serializedObject.FindProperty(nameof(HVRVixxyControl.transitionDuration)), new GUIContent(HVRVixxyLocalizationPhrase.TransitionDurationLabel));
+                root.Add(new PropertyField(serializedObject.FindProperty(nameof(HVRVixxyControl.transitionDuration)), HVRVixxyLocalizationPhrase.TransitionDurationLabel));
             }
-            EditorGUILayout.Separator();
+            root.Add(VUI.Space());
 
             if (!_editor.IsSystemAddress())
             {
@@ -53,133 +56,176 @@ namespace HVR.Vixxy.Editor
                 var isMenuDriven = foundMenu || _outsideMenus.Count != 0;
                 if (isMenuDriven)
                 {
-                    EditorGUILayout.LabelField("This control is activated by a menu.", EditorStyles.boldLabel);
+                    root.Add(VUI.Bold("This control is activated by a menu."));
                 }
-                EditorGUI.BeginDisabledGroup(true);
                 foreach (var outsideMenu in _outsideMenus)
                 {
-                    EditorGUILayout.ObjectField(outsideMenu, typeof(HVRVixxyMenuItem), true);
+                    root.Add(VUI.ReadOnlyObject(null, outsideMenu, typeof(HVRVixxyMenuItem)));
                 }
-
                 if (foundMenu)
                 {
-                    EditorGUILayout.ObjectField(menu, typeof(HVRVixxyMenuItem), true);
+                    root.Add(VUI.ReadOnlyObject(null, menu, typeof(HVRVixxyMenuItem)));
                 }
-                EditorGUI.EndDisabledGroup();
 
-                var isControlNotDrivenByAnything = _outsideMenus.Count == 0 && !foundMenu && (!my.address.TryResolvePath(out var actualAddress) || HVRAddress.IsSystemAddressName(actualAddress));
-                if (isControlNotDrivenByAnything)
+                var isControlNotDrivenByAnAddress = _outsideMenus.Count == 0 && !foundMenu && (!my.address.TryResolvePath(out var actualAddress) || HVRAddress.IsSystemAddressName(actualAddress));
+                if (isControlNotDrivenByAnAddress)
                 {
-                    EditorGUILayout.LabelField("What activates this control?", EditorStyles.boldLabel);
-                    LayoutSystemAddressSelector(null, "Select...");
-                    EditorGUILayout.HelpBox("This control is not activated by anything. Make sure you select one using the button above.", MessageType.Warning);
+                    root.Add(VUI.Bold("What activates this control?"));
+                    root.Add(SelectAddressButton(-1f, "Select..."));
+                    root.Add(VUI.Help("This control is not activated by anything. Make sure you select one using the button above.", HelpBoxMessageType.Warning));
                 }
                 else if (!isMenuDriven)
                 {
-                    EditorGUILayout.LabelField("This control is activated by an input.", EditorStyles.boldLabel);
-                    LayoutExistingAddress();
+                    root.Add(VUI.Bold("This control is activated by an input."));
+                    root.Add(ExistingAddress());
                 }
+
             }
             else
             {
-                EditorGUILayout.LabelField("This control is activated by a special input.", EditorStyles.boldLabel);
-                LayoutExistingAddress();
+                root.Add(VUI.Bold("This control is activated by a special input."));
+                root.Add(ExistingAddress());
             }
-            EditorGUILayout.Separator();
+            root.Add(VUI.Space());
 
-            return false;
+            return root;
         }
 
-        private void LayoutExistingAddress()
+        /// True if a menu item of type Slider is attached to this control (on the same object, or elsewhere in the avatar).
+        private bool IsSliderMenuDriven()
         {
-            EditorGUILayout.BeginHorizontal();
-            EditorGUILayout.LabelField(my.address.TryResolvePath(out var actualAddress) ? actualAddress : "???");
-            LayoutSystemAddressSelector(GUILayout.Width(100), "Select...");
-            if (GUILayout.Button(HVR_EditorHelpers.CrossSymbol, GUILayout.Width(HVR_EditorHelpers.DeleteButtonWidth)))
+            if (my.TryGetComponent<HVRVixxyMenuItem>(out var menu) && menu.Presentation == HVRVixxyControlPresentation.Slider) return true;
+            return _outsideMenus.Any(outside => outside != null && outside.Presentation == HVRVixxyControlPresentation.Slider);
+        }
+
+        /// A slider from the smallest to the largest choice value. A default value outside that range is shown at the nearest end of the
+        /// slider but is never changed by building or refreshing it: only the user moving the slider writes to it.
+        private VisualElement DefaultValueSlider()
+        {
+            var defaultValuePath = nameof(HVRVixxyControl.defaultValue);
+            float Min() => my.choices.Length == 0 ? 0f : my.choices.Min(choice => choice.value);
+            float Max() => my.choices.Length == 0 ? 1f : my.choices.Max(choice => choice.value);
+
+            var slider = new Slider(HVRVixxyLocalizationPhrase.DefaultValueLabel, Min(), Max()) { showInputField = true };
+            slider.SetValueWithoutNotify(serializedObject.FindProperty(defaultValuePath).floatValue); // Clamps what is shown, not what is stored
+            var refreshing = false; // Changing the range can clamp the slider's value: that must not be written back
+            slider.RegisterValueChangedCallback(evt =>
+            {
+                if (refreshing) return;
+                serializedObject.Update();
+                serializedObject.FindProperty(defaultValuePath).floatValue = evt.newValue;
+                serializedObject.ApplyModifiedProperties();
+            });
+            slider.TrackSerializedObjectValue(serializedObject, _ =>
+            {
+                refreshing = true;
+                slider.lowValue = Min();
+                slider.highValue = Max();
+                slider.SetValueWithoutNotify(serializedObject.FindProperty(defaultValuePath).floatValue);
+                refreshing = false;
+            });
+            return slider;
+        }
+
+        private VisualElement ExistingAddress()
+        {
+            var row = VUI.Row();
+            var label = new Label(my.address.TryResolvePath(out var actualAddress) ? actualAddress : "???");
+            label.style.flexGrow = 1;
+            row.Add(label);
+            row.Add(SelectAddressButton(100f, "Select..."));
+            row.Add(VUI.Btn(HVR_EditorHelpers.CrossSymbol, () =>
             {
                 var prop = serializedObject.FindProperty(nameof(HVRVixxyControl.address));
                 prop.FindPropertyRelative(nameof(HVRAddressSelector.path)).stringValue = "";
                 prop.FindPropertyRelative(nameof(HVRAddressSelector.asset)).objectReferenceValue = null;
-            }
-            EditorGUILayout.EndHorizontal();
+                serializedObject.ApplyModifiedProperties();
+            }, HVR_EditorHelpers.DeleteButtonWidth));
+            return row;
         }
 
-        internal bool LayoutChoices()
+        internal VisualElement BuildChoices()
         {
+            var root = new VisualElement();
             var choicesSp = serializedObject.FindProperty(nameof(HVRVixxyControl.choices));
+            var defaultValueSp = serializedObject.FindProperty(nameof(HVRVixxyControl.defaultValue));
 
-            EditorGUILayout.BeginHorizontal();
-            EditorGUILayout.LabelField("", GUILayout.Width(30));
-            EditorGUILayout.LabelField("Description / Icon / Value");
-            EditorGUILayout.LabelField("", GUILayout.Width(20));
-            EditorGUILayout.EndHorizontal();
-
-            for (var choiceIndex = 0; choiceIndex < choicesSp.arraySize; choiceIndex++)
+            // The columns of the header and of the rows below it are the same cells, so that they line up.
+            const float indexWidth = 30f, valueWidth = 44f, defaultWidth = 64f, moveWidth = 24f, deleteWidth = 26f;
+            Label Header(string text)
             {
+                var label = new Label(text);
+                label.style.paddingLeft = 4;
+                return label;
+            }
+
+            var header = VUI.Row();
+            header.Add(VUI.Cell(indexWidth));
+            header.Add(VUI.FlexCell(Header("Description")));
+            header.Add(VUI.FlexCell(Header("Icon")));
+            header.Add(VUI.Cell(valueWidth, Header("Value")));
+            header.Add(VUI.Cell(defaultWidth + moveWidth * 2 + deleteWidth));
+            root.Add(header);
+
+            var count = choicesSp.arraySize;
+            for (var choiceIndex = 0; choiceIndex < count; choiceIndex++)
+            {
+                var index = choiceIndex;
                 var choiceSp = choicesSp.GetArrayElementAtIndex(choiceIndex);
-
-                EditorGUILayout.BeginHorizontal();
-                EditorGUILayout.LabelField($"#{choiceIndex + 1}", GUILayout.Width(30));
-
-                EditorGUILayout.PropertyField(choiceSp.FindPropertyRelative(nameof(HVRVixxyChoiceControl.title)), GUIContent.none);
-                EditorGUILayout.PropertyField(choiceSp.FindPropertyRelative(nameof(HVRVixxyChoiceControl.icon)), GUIContent.none);
                 var valueSp = choiceSp.FindPropertyRelative(nameof(HVRVixxyChoiceControl.value));
-                EditorGUILayout.PropertyField(valueSp, GUIContent.none, GUILayout.Width(30));
-                var choiceValue = valueSp.floatValue;
-                if (HaiEFCommon.ColoredBackground(Mathf.Approximately(my.defaultValue, choiceValue), HVRVixxyControlEditor.FilledColor,
-                        () => GUILayout.Button(HVRVixxyLocalizationPhrase.DefaultLabel, GUILayout.Width(60))))
-                {
-                    var defaultValueSp = serializedObject.FindProperty(nameof(HVRVixxyControl.defaultValue));
-                    defaultValueSp.floatValue = choiceValue;
-                }
-                EditorGUI.BeginDisabledGroup(choiceIndex == 0);
-                if (GUILayout.Button(HVR_EditorHelpers.ArrowUpSymbol, GUILayout.Width(HVR_EditorHelpers.SwapElementWidth)))
-                {
-                    _editor.MoveChoiceUp(choiceIndex);
-                }
-                EditorGUI.EndDisabledGroup();
-                EditorGUI.BeginDisabledGroup(choiceIndex == choicesSp.arraySize - 1);
-                if (GUILayout.Button(HVR_EditorHelpers.ArrowDownSymbol, GUILayout.Width(HVR_EditorHelpers.SwapElementWidth)))
-                {
-                    _editor.MoveChoiceDown(choiceIndex);
-                }
-                EditorGUI.EndDisabledGroup();
+                var valuePath = valueSp.propertyPath;
 
-                EditorGUI.BeginDisabledGroup(!my.HasThreeOrMoreChoices);
-                if (GUILayout.Button(HVR_EditorHelpers.CrossSymbol, GUILayout.Width(HVR_EditorHelpers.DeleteButtonWidth)))
-                {
-                    _editor.RemoveChoice(choiceIndex);
-                    return true;
-                }
-                EditorGUI.EndDisabledGroup();
+                var row = VUI.Row();
+                row.Add(VUI.Cell(indexWidth, new Label($"#{choiceIndex + 1}")));
+                row.Add(VUI.FlexCell(new PropertyField(choiceSp.FindPropertyRelative(nameof(HVRVixxyChoiceControl.title)), "")));
+                row.Add(VUI.FlexCell(new PropertyField(choiceSp.FindPropertyRelative(nameof(HVRVixxyChoiceControl.icon)), "")));
+                row.Add(VUI.Cell(valueWidth, new PropertyField(valueSp, "")));
 
-                EditorGUILayout.EndHorizontal();
+                var defaultButton = VUI.Btn(HVRVixxyLocalizationPhrase.DefaultLabel, () =>
+                {
+                    serializedObject.FindProperty(nameof(HVRVixxyControl.defaultValue)).floatValue = serializedObject.FindProperty(valuePath).floatValue;
+                    serializedObject.ApplyModifiedProperties();
+                });
+                void RefreshDefault()
+                {
+                    var isDefault = Mathf.Approximately(serializedObject.FindProperty(nameof(HVRVixxyControl.defaultValue)).floatValue, serializedObject.FindProperty(valuePath).floatValue);
+                    if (isDefault) VUI.TintButton(defaultButton, HVRVixxyControlEditor.FilledColor);
+                    else VUI.UntintButton(defaultButton);
+                }
+                RefreshDefault();
+                row.TrackPropertyValue(defaultValueSp, _ => RefreshDefault());
+                row.TrackPropertyValue(valueSp, _ => RefreshDefault());
+                row.Add(VUI.Cell(defaultWidth, defaultButton));
+
+                row.Add(VUI.Cell(moveWidth, VUI.Btn(HVR_EditorHelpers.ArrowUpSymbol, () => { _editor.MoveChoiceUp(index); _editor.Rebuild(); }, -1f, choiceIndex != 0)));
+                row.Add(VUI.Cell(moveWidth, VUI.Btn(HVR_EditorHelpers.ArrowDownSymbol, () => { _editor.MoveChoiceDown(index); _editor.Rebuild(); }, -1f, choiceIndex != count - 1)));
+                row.Add(VUI.Cell(deleteWidth, VUI.Btn(HVR_EditorHelpers.CrossSymbol, () => { _editor.RemoveChoice(index); _editor.Rebuild(); }, -1f, my.HasThreeOrMoreChoices)));
+                root.Add(row);
             }
 
-            EditorGUILayout.BeginHorizontal();
-            EditorGUILayout.LabelField("", GUILayout.Width(30));
-            if (GUILayout.Button($"{HVR_EditorHelpers.PlusSymbol} {HVRVixxyLocalizationPhrase.AddChoiceLabel}"))
-            {
-                _editor.AddChoice();
-                return true;
-            }
-            EditorGUILayout.LabelField("", GUILayout.Width(20));
-            EditorGUILayout.EndHorizontal();
-            EditorGUILayout.Separator();
-            return false;
+            var addRow = VUI.Row();
+            addRow.Add(VUI.Cell(30f));
+            var add = VUI.Btn($"{HVR_EditorHelpers.PlusSymbol} {HVRVixxyLocalizationPhrase.AddChoiceLabel}", () => { _editor.AddChoice(); _editor.Rebuild(); });
+            add.style.flexGrow = 1;
+            addRow.Add(add);
+            addRow.Add(VUI.Cell(20f));
+            root.Add(addRow);
+            root.Add(VUI.Space());
+            return root;
         }
 
-        private void LayoutSystemAddressSelector(GUILayoutOption layoutOption, string label)
+        private Button SelectAddressButton(float width, string label)
         {
-            var buttonRect = layoutOption != null ? EditorGUILayout.GetControlRect(layoutOption) : EditorGUILayout.GetControlRect();
-            if (GUI.Button(buttonRect, label))
+            Button button = null;
+            button = VUI.Btn(label, () =>
             {
-                VAddressSelection.Show(buttonRect, HVRCommsUtil.GetAvatar(my), selected =>
+                VAddressSelection.Show(button.worldBound, HVRCommsUtil.GetAvatar(my), selected =>
                 {
                     if (selected == VAddressSelection.MakeMenu)
                     {
                         var comp = Undo.AddComponent<HVRVixxyMenuItem>(my.gameObject);
                         ComponentUtility.MoveComponentUp(comp);
+                        _editor.Rebuild();
                     }
                     else if (selected == VAddressSelection.MakeMenuNewGameObject)
                     {
@@ -198,6 +244,7 @@ namespace HVR.Vixxy.Editor
                         {
                             EditorGUIUtility.PingObject(comp.gameObject);
                         };
+                        _editor.Rebuild();
                     }
                     else
                     {
@@ -205,47 +252,45 @@ namespace HVR.Vixxy.Editor
                         prop.FindPropertyRelative(nameof(HVRAddressSelector.path)).stringValue = selected;
                         prop.FindPropertyRelative(nameof(HVRAddressSelector.asset)).objectReferenceValue = null;
                         serializedObject.ApplyModifiedProperties();
-                        _editor.Repaint();
                     }
                 });
-            }
-
-            var bindAddress = my.address.TryResolvePath(out var actualAddress) ? actualAddress : "";
+            }, width);
+            if (width <= 0f) button.style.flexGrow = 1;
+            return button;
         }
 
-        public bool LayoutAdvancedSettings()
+        public VisualElement BuildAdvancedSettings()
         {
-            EditorGUILayout.HelpBox("These settings usually do not need to be changed, unless you are specifically instructed to do so.\nThe Address field can be left empty.", MessageType.Warning);
-            EditorGUILayout.Separator();
+            var root = new VisualElement();
+            root.Add(VUI.Help("These settings usually do not need to be changed, unless you are specifically instructed to do so.\nThe Address field can be left empty.", HelpBoxMessageType.Warning));
+            root.Add(VUI.Space());
 
-            EditorGUILayout.LabelField(HVRVixxyLocalizationPhrase.ControlLabel, EditorStyles.boldLabel);
-            HVRVixxyControlEditor.LayoutAddressSelector(serializedObject.FindProperty(nameof(HVRVixxyControl.address)));
+            root.Add(VUI.Bold(HVRVixxyLocalizationPhrase.ControlLabel));
+            root.Add(VUI.AddressSelector(serializedObject, nameof(HVRVixxyControl.address)));
 
             if (_editor.IsSystemAddress())
             {
-                EditorGUI.BeginDisabledGroup(true);
-                EditorGUI.showMixedValue = true;
-                EditorGUILayout.Toggle(new GUIContent(serializedObject.FindProperty(nameof(HVRVixxyControl.networked)).displayName), false);
-                EditorGUI.showMixedValue = false;
-                EditorGUI.EndDisabledGroup();
+                var toggle = new Toggle(serializedObject.FindProperty(nameof(HVRVixxyControl.networked)).displayName) { showMixedValue = true };
+                toggle.SetEnabled(false);
+                root.Add(toggle);
 
-                EditorGUILayout.HelpBox("Networking options are irrelevant for this system address.", MessageType.Info);
+                root.Add(VUI.Help("Networking options are irrelevant for this system address.", HelpBoxMessageType.Info));
             }
             else
             {
-                EditorGUILayout.PropertyField(serializedObject.FindProperty(nameof(HVRVixxyControl.networked)));
+                root.Add(new PropertyField(serializedObject.FindProperty(nameof(HVRVixxyControl.networked))));
                 if (my.networked)
                 {
-                    EditorGUILayout.PropertyField(serializedObject.FindProperty(nameof(HVRVixxyControl.advancedNetworking)));
+                    root.Add(new PropertyField(serializedObject.FindProperty(nameof(HVRVixxyControl.advancedNetworking))));
                     if (my.advancedNetworking == HVRVixxyNetworkingType.UpdatedExtremelyFrequently)
                     {
-                        EditorGUILayout.HelpBox(HVRVixxyLocalizationPhrase.MsgNetworkingUsesHighFrequency, MessageType.Warning);
+                        root.Add(VUI.Help(HVRVixxyLocalizationPhrase.MsgNetworkingUsesHighFrequency, HelpBoxMessageType.Warning));
                     }
                 }
             }
-            EditorGUILayout.Separator();
+            root.Add(VUI.Space());
 
-            return false;
+            return root;
         }
     }
 

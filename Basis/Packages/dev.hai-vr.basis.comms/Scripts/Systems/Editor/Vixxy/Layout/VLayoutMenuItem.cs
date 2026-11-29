@@ -1,5 +1,7 @@
-﻿using UnityEditor;
+using UnityEditor;
+using UnityEditor.UIElements;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace HVR.Vixxy.Editor
 {
@@ -14,59 +16,58 @@ namespace HVR.Vixxy.Editor
             serializedObject = editor.serializedObject;
         }
 
-        public bool LayoutCreatorView()
+        public VisualElement BuildCreatorView()
         {
+            var root = new VisualElement();
             var controlsOnThis = my.GetComponents<HVRVixxyControl>();
 
-            EditorGUILayout.Separator();
+            root.Add(VUI.Space());
 
             if (controlsOnThis.Length == 1)
             {
-                EditorGUI.BeginDisabledGroup(true);
-                EditorGUILayout.ObjectField(new GUIContent(HVRVixxyLocalizationPhrase.ControlLabel), controlsOnThis[0], typeof(HVRVixxyControl), true);
-                EditorGUI.EndDisabledGroup();
+                root.Add(VUI.ReadOnlyObject(HVRVixxyLocalizationPhrase.ControlLabel, controlsOnThis[0], typeof(HVRVixxyControl)));
             }
             else
             {
-                EditorGUILayout.PropertyField(serializedObject.FindProperty(nameof(HVRVixxyMenuItem.control)));
+                root.Add(new PropertyField(serializedObject.FindProperty(nameof(HVRVixxyMenuItem.control))));
             }
 
-            EditorGUILayout.Separator();
-
-            return false;
+            root.Add(VUI.Space());
+            return root;
         }
 
-        public bool LayoutMenu()
+        public VisualElement BuildMenu()
         {
-            EditorGUILayout.Separator();
-            EditorGUILayout.PropertyField(serializedObject.FindProperty(nameof(HVRVixxyMenuItem.titleSelection)));
+            var root = new VisualElement();
+            root.Add(VUI.Space());
+            root.Add(new PropertyField(serializedObject.FindProperty(nameof(HVRVixxyMenuItem.titleSelection))));
             if (my.titleSelection == HVRVixxyTitleSelection.UseObjectName)
             {
-                var currentName = my.gameObject.name;
-                var newName = EditorGUILayout.TextField(HVRVixxyLocalizationPhrase.ObjectNameLabel, currentName);
-                if (currentName != newName)
+                // The title is the name of the GameObject, which is not a property of this component.
+                var nameField = new TextField(HVRVixxyLocalizationPhrase.ObjectNameLabel) { value = my.gameObject.name };
+                nameField.RegisterValueChangedCallback(evt =>
                 {
                     var go = new SerializedObject(my.gameObject);
-                    go.FindProperty("m_Name").stringValue = newName;
+                    go.FindProperty("m_Name").stringValue = evt.newValue;
                     go.ApplyModifiedProperties();
-                }
+                });
+                root.Add(nameField);
             }
             else if (my.titleSelection != HVRVixxyTitleSelection.UseChoicesOnly)
             {
-                EditorGUILayout.PropertyField(serializedObject.FindProperty(nameof(HVRVixxyMenuItem.title)));
+                root.Add(new PropertyField(serializedObject.FindProperty(nameof(HVRVixxyMenuItem.title))));
             }
 
-            EditorGUILayout.PropertyField(serializedObject.FindProperty(nameof(HVRVixxyMenuItem.presentation)));
-            EditorGUILayout.PropertyField(serializedObject.FindProperty(nameof(HVRVixxyMenuItem.icon)));
+            root.Add(new PropertyField(serializedObject.FindProperty(nameof(HVRVixxyMenuItem.presentation))));
+            root.Add(new PropertyField(serializedObject.FindProperty(nameof(HVRVixxyMenuItem.icon))));
 
-            EditorGUILayout.PropertyField(serializedObject.FindProperty(nameof(HVRVixxyMenuItem.remember)));
+            root.Add(new PropertyField(serializedObject.FindProperty(nameof(HVRVixxyMenuItem.remember))));
             if (my.remember == HVRVixxyRememberScope.RememberInThisTag)
             {
-                EditorGUILayout.PropertyField(serializedObject.FindProperty(nameof(HVRVixxyMenuItem.rememberTag)));
+                root.Add(new PropertyField(serializedObject.FindProperty(nameof(HVRVixxyMenuItem.rememberTag))));
             }
-            EditorGUILayout.Separator();
-
-            return false;
+            root.Add(VUI.Space());
+            return root;
         }
     }
 }

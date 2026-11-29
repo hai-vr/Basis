@@ -1,7 +1,8 @@
-﻿using System;
+using System;
 using UnityEditor;
-using UnityEditorInternal;
+using UnityEditor.UIElements;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace HVR.Vixxy.Editor
 {
@@ -9,83 +10,111 @@ namespace HVR.Vixxy.Editor
     {
         private readonly HVRVixxyControl my;
         private readonly SerializedObject serializedObject;
-        private readonly ReorderableList filtersReorderableList;
+        private readonly HVRVixxyControlEditor _editor;
+
+        private int _selectedIndex = -1;
 
         internal VLayoutFilters(HVRVixxyControlEditor editor)
         {
+            _editor = editor;
             my = (HVRVixxyControl)editor.target;
             serializedObject = editor.serializedObject;
-
-            // reference: https://blog.terresquall.com/2020/03/creating-reorderable-lists-in-the-unity-inspector/
-            filtersReorderableList = new ReorderableList(
-                serializedObject,
-                serializedObject.FindProperty(nameof(HVRVixxyControl.filters)),
-                true, true, true, true
-            );
-            filtersReorderableList.drawElementCallback = FiltersListElement;
-            filtersReorderableList.drawHeaderCallback =
-                rect => EditorGUI.LabelField(rect, HVRVixxyLocalizationPhrase.FiltersLabel);
-            filtersReorderableList.displayAdd = false;
-            filtersReorderableList.elementHeight = EditorGUIUtility.singleLineHeight * 1;
         }
 
-        public bool Layout()
+        private VisualElement _detail;
+
+        internal VisualElement Build()
         {
-            EditorGUILayout.Separator();
-            filtersReorderableList.DoLayoutList();
-            EditorGUILayout.Separator();
+            var root = new VisualElement();
+            root.Add(VUI.Space());
 
-            var selectedIndex = filtersReorderableList.index;
-            if (selectedIndex != -1 && selectedIndex < filtersReorderableList.count)
-            {
-                var element = filtersReorderableList.serializedProperty.GetArrayElementAtIndex(selectedIndex);
-
-                EditorGUILayout.BeginVertical(HVR_EditorHelpers.GroupBoxStyle);
-                EditorGUILayout.LabelField($"{HVRVixxyLocalizationPhrase.FilterLabel} #{selectedIndex + 1} ({DisplayNameOf(element.managedReferenceValue.GetType())})", EditorStyles.boldLabel);
-
-                if (element.managedReferenceValue is HVRCurveVixxyFilter)
-                {
-                    EditorGUILayout.PropertyField(element.FindPropertyRelative(nameof(HVRCurveVixxyFilter.curve)));
-                }
-                else if (element.managedReferenceValue is HVRMoveTowardsVixxyFilter)
-                {
-                    EditorGUILayout.PropertyField(element.FindPropertyRelative(nameof(HVRMoveTowardsVixxyFilter.secondsPerUnit)));
-                }
-                else if (element.managedReferenceValue is HVRSmoothVixxyFilter)
-                {
-                    EditorGUILayout.PropertyField(element.FindPropertyRelative(nameof(HVRSmoothVixxyFilter.secondsPerUnit)));
-                }
-                EditorGUILayout.EndVertical();
-            }
-
-            AddFilterButton<HVRCurveVixxyFilter>();
-            AddFilterButton<HVRMoveTowardsVixxyFilter>();
-            AddFilterButton<HVRSmoothVixxyFilter>();
-            EditorGUILayout.Separator();
-
-            return false;
-        }
-
-        private void AddFilterButton<TFilter>() where TFilter : HVRVixxyFilterBase, new()
-        {
-            if (GUILayout.Button(string.Format(HVRVixxyLocalizationPhrase.AddFilterOfTypeLabel, DisplayNameOf<TFilter>())))
-            {
-                AddFilter(new TFilter());
-            }
-        }
-
-        private void AddFilter(HVRVixxyFilterBase newInstance)
-        {
             var filtersSp = serializedObject.FindProperty(nameof(HVRVixxyControl.filters));
-            var indexToPutData = filtersSp.arraySize;
-            filtersSp.arraySize = indexToPutData + 1;
-            filtersSp.GetArrayElementAtIndex(indexToPutData).managedReferenceValue = newInstance;
+            var filtersPath = filtersSp.propertyPath;
+            if (_selectedIndex >= filtersSp.arraySize) _selectedIndex = -1;
+
+            var list = VUI.ReorderableList(serializedObject, filtersPath, HVRVixxyLocalizationPhrase.FiltersLabel,
+                index =>
+                {
+                    var element = serializedObject.FindProperty(filtersPath).GetArrayElementAtIndex(index);
+                    return element.managedReferenceValue != null ? DisplayNameOf(element.managedReferenceValue.GetType(), element.managedReferenceValue) : "(missing)";
+                },
+                _selectedIndex,
+                index =>
+                {
+                    _selectedIndex = index;
+                    FillDetail();
+                },
+                null, // Filters are added with the buttons below
+                index =>
+                {
+                    if (index < 0) return;
+                    serializedObject.Update();
+                    serializedObject.FindProperty(filtersPath).DeleteArrayElementAtIndex(index);
+                    serializedObject.ApplyModifiedProperties();
+                    _selectedIndex = -1;
+                    _editor.Rebuild();
+                },
+                (from, to) =>
+                {
+                    _selectedIndex = to;
+                    FillDetail();
+                });
+            root.Add(list);
+            root.TrackSerializedObjectValue(serializedObject, _ => list.Refresh());
+            root.Add(VUI.Space());
+
+            _detail = new VisualElement();
+            root.Add(_detail);
+            FillDetail();
+
+            root.Add(AddFilterButton<HVRCurveVixxyFilter>());
+            root.Add(AddFilterButton<HVRMoveTowardsVixxyFilter>());
+            root.Add(AddFilterButton<HVRSmoothVixxyFilter>());
+            root.Add(VUI.Space());
+
+            return root;
         }
 
-        private void FiltersListElement(Rect rect, int index, bool isActive, bool isFocused)
+        private void FillDetail()
         {
-            var element = filtersReorderableList.serializedProperty.GetArrayElementAtIndex(index);
-            EditorGUI.LabelField(rect, DisplayNameOf(element.managedReferenceValue.GetType(), element.managedReferenceValue));
+            _detail.Clear();
+            var filtersSp = serializedObject.FindProperty(nameof(HVRVixxyControl.filters));
+            if (_selectedIndex < 0 || _selectedIndex >= filtersSp.arraySize) return;
+
+            var element = filtersSp.GetArrayElementAtIndex(_selectedIndex);
+            if (element.managedReferenceValue == null) return;
+
+            var box = VUI.Box();
+            box.Add(VUI.Bold($"{HVRVixxyLocalizationPhrase.FilterLabel} #{_selectedIndex + 1} ({DisplayNameOf(element.managedReferenceValue.GetType())})"));
+
+            if (element.managedReferenceValue is HVRCurveVixxyFilter)
+            {
+                box.Add(new PropertyField(element.FindPropertyRelative(nameof(HVRCurveVixxyFilter.curve))));
+            }
+            else if (element.managedReferenceValue is HVRMoveTowardsVixxyFilter)
+            {
+                box.Add(new PropertyField(element.FindPropertyRelative(nameof(HVRMoveTowardsVixxyFilter.secondsPerUnit))));
+            }
+            else if (element.managedReferenceValue is HVRSmoothVixxyFilter)
+            {
+                box.Add(new PropertyField(element.FindPropertyRelative(nameof(HVRSmoothVixxyFilter.secondsPerUnit))));
+            }
+            _detail.Add(box);
+            _detail.Bind(serializedObject);
+        }
+
+        private Button AddFilterButton<TFilter>() where TFilter : HVRVixxyFilterBase, new()
+        {
+            return VUI.Btn(string.Format(HVRVixxyLocalizationPhrase.AddFilterOfTypeLabel, DisplayNameOf<TFilter>()), () =>
+            {
+                var filtersSp = serializedObject.FindProperty(nameof(HVRVixxyControl.filters));
+                var indexToPutData = filtersSp.arraySize;
+                filtersSp.arraySize = indexToPutData + 1;
+                filtersSp.GetArrayElementAtIndex(indexToPutData).managedReferenceValue = new TFilter();
+                serializedObject.ApplyModifiedProperties();
+                _selectedIndex = indexToPutData;
+                _editor.Rebuild();
+            });
         }
 
         private string DisplayNameOf<TFilter>() where TFilter : HVRVixxyFilterBase

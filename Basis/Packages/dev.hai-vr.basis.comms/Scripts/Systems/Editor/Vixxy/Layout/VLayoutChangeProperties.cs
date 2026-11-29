@@ -1,12 +1,13 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using HVR.Basis.Comms;
 using UnityEditor;
-using UnityEditorInternal;
+using UnityEditor.UIElements;
 using UnityEngine;
+using UnityEngine.UIElements;
 using Object = UnityEngine.Object;
 
 namespace HVR.Vixxy.Editor
@@ -19,198 +20,226 @@ namespace HVR.Vixxy.Editor
 
         private readonly HVRVixxyControl my;
         private readonly SerializedObject serializedObject;
-        private readonly ReorderableList subjectsReorderableList;
+        private readonly HVRVixxyControlEditor _editor;
 
-        private Object _previousRootObject;
+        private int _selectedSubject = -1;
         private readonly Dictionary<Type, int> _typeToWhichOpened = new();
-        private List<Type> _types;
-        private List<string> _blendshapes;
-        private Dictionary<MaterialPropertyType, List<string>> _materialProperties;
-
+        private int _numberOfMaterialSlots; // Of the renderer of the first target
         private string _search;
-        private bool _focusNext;
-        private List<Type> _nonTypes;
 
         internal VLayoutChangeProperties(HVRVixxyControlEditor editor)
         {
+            _editor = editor;
             my = (HVRVixxyControl)editor.target;
             serializedObject = editor.serializedObject;
-
-            // reference: https://blog.terresquall.com/2020/03/creating-reorderable-lists-in-the-unity-inspector/
-            subjectsReorderableList = new ReorderableList(
-                serializedObject,
-                serializedObject.FindProperty(nameof(HVRVixxyControl.subjects)),
-                true, true, true, true
-            );
-            subjectsReorderableList.drawElementCallback = SubjectsListElement;
-            subjectsReorderableList.drawHeaderCallback =
-                rect => EditorGUI.LabelField(rect, HVRVixxyLocalizationPhrase.ObjectGroupsLabel);
-            subjectsReorderableList.onAddCallback = list =>
-            {
-                ++list.serializedProperty.arraySize;
-                var newIndex = list.serializedProperty.arraySize - 1;
-                var element = list.serializedProperty.GetArrayElementAtIndex(newIndex);
-                element.FindPropertyRelative(nameof(HVRVixxySubject.selection)).intValue = (int)HVRVixxySelection.Normal;
-                element.FindPropertyRelative(nameof(HVRVixxySubject.targets)).arraySize = 0;
-                element.FindPropertyRelative(nameof(HVRVixxySubject.childrenOf)).arraySize = 0;
-                element.FindPropertyRelative(nameof(HVRVixxySubject.exceptions)).arraySize = 0;
-                element.FindPropertyRelative(nameof(HVRVixxySubject.properties)).arraySize = 0;
-                serializedObject.ApplyModifiedProperties();
-                subjectsReorderableList.index = newIndex;
-            };
-            subjectsReorderableList.elementHeight = EditorGUIUtility.singleLineHeight * 1;
         }
 
-        public bool LayoutChangePropertiesPart()
+        private SerializedProperty SubjectsSp => serializedObject.FindProperty(nameof(HVRVixxyControl.subjects));
+
+        private VisualElement _detail;
+
+        public VisualElement Build()
         {
-            EditorGUILayout.Separator();
-            subjectsReorderableList.DoLayoutList();
-            var selectedIndex = subjectsReorderableList.index;
-            if (selectedIndex != -1 && selectedIndex < subjectsReorderableList.count)
+            var root = new VisualElement();
+            root.Add(VUI.Space());
+
+            var subjectsSp = SubjectsSp;
+            var subjectsPath = subjectsSp.propertyPath;
+            if (_selectedSubject >= subjectsSp.arraySize) _selectedSubject = -1;
+
+            // The list of object groups
+            var list = VUI.ReorderableList(serializedObject, subjectsPath, HVRVixxyLocalizationPhrase.ObjectGroupsLabel,
+                index => index < my.subjects.Length ? ComputeLabel(index, my.subjects[index]) : "",
+                _selectedSubject,
+                index =>
+                {
+                    _selectedSubject = index;
+                    FillDetail();
+                },
+                AddSubject,
+                index =>
+                {
+                    if (index < 0) return;
+                    serializedObject.Update();
+                    SubjectsSp.DeleteArrayElementAtIndex(index);
+                    serializedObject.ApplyModifiedProperties();
+                    _selectedSubject = -1;
+                    _editor.Rebuild();
+                },
+                (from, to) =>
+                {
+                    _selectedSubject = to;
+                    FillDetail();
+                });
+            root.Add(list);
+            root.TrackSerializedObjectValue(serializedObject, _ => list.Refresh());
+
+            _detail = new VisualElement();
+            root.Add(_detail);
+            FillDetail();
+            root.Add(VUI.Space());
+            return root;
+        }
+
+        private VixxyOverlap _overlap;
+
+        private void FillDetail()
+        {
+            _overlap = new VixxyOverlap(my);
+            _detail.Clear();
+            if (_selectedSubject == -1 || _selectedSubject >= SubjectsSp.arraySize) return;
+
+            _detail.Add(BuildSelectedSubject(_selectedSubject));
+            _detail.Bind(serializedObject);
+        }
+
+        private void AddSubject()
+        {
+            var sp = SubjectsSp;
+            ++sp.arraySize;
+            var newIndex = sp.arraySize - 1;
+            var element = sp.GetArrayElementAtIndex(newIndex);
+            element.FindPropertyRelative(nameof(HVRVixxySubject.selection)).intValue = (int)HVRVixxySelection.Normal;
+            element.FindPropertyRelative(nameof(HVRVixxySubject.targets)).arraySize = 0;
+            element.FindPropertyRelative(nameof(HVRVixxySubject.childrenOf)).arraySize = 0;
+            element.FindPropertyRelative(nameof(HVRVixxySubject.exceptions)).arraySize = 0;
+            element.FindPropertyRelative(nameof(HVRVixxySubject.properties)).arraySize = 0;
+            serializedObject.ApplyModifiedProperties();
+            _selectedSubject = newIndex;
+            _editor.Rebuild();
+        }
+
+        private VisualElement BuildSelectedSubject(int selectedIndex)
+        {
+            var box = VUI.Box();
+            var subjectSp = SubjectsSp.GetArrayElementAtIndex(selectedIndex);
+            var subject = my.subjects[selectedIndex];
+            var subjectPath = subjectSp.propertyPath;
+
+            box.Add(VUI.Bold($"{HVRVixxyLocalizationPhrase.ObjectGroupLabel} {ObjectGroupIndicator}{selectedIndex + 1}"));
+
+            var selectionSp = subjectSp.FindPropertyRelative(nameof(HVRVixxySubject.selection));
+            var selectionField = new PropertyField(selectionSp);
+            selectionField.RegisterValueChangeCallback(_ => { });
+            box.Add(selectionField);
+            box.TrackPropertyValue(selectionSp, _ => _editor.Rebuild());
+
+            if (subject.selection == HVRVixxySelection.Normal)
             {
-                EditorGUILayout.BeginVertical(HVR_EditorHelpers.GroupBoxStyle);
-                var subjectSp = subjectsReorderableList.serializedProperty.GetArrayElementAtIndex(selectedIndex);
-                var mySelectedElement = my.subjects[selectedIndex];
+                box.Add(new Label(HVRVixxyLocalizationPhrase.ChangeTheseObjectsLabel));
+                box.Add(ObjectArray(subjectPath, nameof(HVRVixxySubject.targets), typeof(GameObject), false));
+            }
+            else if (subject.selection == HVRVixxySelection.RecursiveSearch)
+            {
+                box.Add(new Label(HVRVixxyLocalizationPhrase.ChangeTheseObjectsAndTheirChildrenLabel));
+                box.Add(ObjectArray(subjectPath, nameof(HVRVixxySubject.childrenOf), typeof(GameObject), false));
+                box.Add(new Label(HVRVixxyLocalizationPhrase.DoNotChangeTheseObjectsLabel));
+                box.Add(ObjectArray(subjectPath, nameof(HVRVixxySubject.exceptions), typeof(GameObject), false));
+            }
+            else if (subject.selection == HVRVixxySelection.Everything)
+            {
+                box.Add(VUI.Help(HVRVixxyLocalizationPhrase.MsgEverthingInContext, HelpBoxMessageType.Info));
+                box.Add(new Label(HVRVixxyLocalizationPhrase.DoNotChangeTheseObjectsLabel));
+                box.Add(ObjectArray(subjectPath, nameof(HVRVixxySubject.exceptions), typeof(GameObject), false));
+            }
 
-                EditorGUILayout.LabelField($"{HVRVixxyLocalizationPhrase.ObjectGroupLabel} {ObjectGroupIndicator}{selectedIndex + 1}", EditorStyles.boldLabel);
+            box.Add(VUI.Space());
 
-                EditorGUILayout.PropertyField(subjectSp.FindPropertyRelative(nameof(HVRVixxySubject.selection)));
-                if (mySelectedElement.selection == HVRVixxySelection.Normal)
-                {
-                    EditorGUILayout.LabelField(HVRVixxyLocalizationPhrase.ChangeTheseObjectsLabel);
-                    CreateArrayAddition(subjectSp.FindPropertyRelative(nameof(HVRVixxySubject.targets)), typeof(GameObject));
-                }
-                else if (mySelectedElement.selection == HVRVixxySelection.RecursiveSearch)
-                {
-                    EditorGUILayout.LabelField(HVRVixxyLocalizationPhrase.ChangeTheseObjectsAndTheirChildrenLabel);
-                    CreateArrayAddition(subjectSp.FindPropertyRelative(nameof(HVRVixxySubject.childrenOf)),
-                        typeof(GameObject));
+            var validTargets = subject.targets.Where(o => o != null).Distinct().ToArray();
 
-                    EditorGUILayout.LabelField(HVRVixxyLocalizationPhrase.DoNotChangeTheseObjectsLabel);
-                    CreateArrayAddition(subjectSp.FindPropertyRelative(nameof(HVRVixxySubject.exceptions)),
-                        typeof(GameObject));
-                }
-                else if (mySelectedElement.selection == HVRVixxySelection.Everything)
-                {
-                    EditorGUILayout.HelpBox(HVRVixxyLocalizationPhrase.MsgEverthingInContext, MessageType.Info);
+            box.Add(VUI.Bold(HVRVixxyLocalizationPhrase.PropertiesLabel));
+            if (subject.selection != HVRVixxySelection.Normal || subject.targets.Length > 1)
+            {
+                box.Add(new Label(HVRVixxyLocalizationPhrase.SampleFromLabel));
+                var sample = ObjectArray(subjectPath, nameof(HVRVixxySubject.targets), typeof(GameObject), true);
+                sample.SetEnabled(subject.selection != HVRVixxySelection.Normal);
+                box.Add(sample);
+            }
 
-                    EditorGUILayout.LabelField(HVRVixxyLocalizationPhrase.DoNotChangeTheseObjectsLabel);
-                    CreateArrayAddition(subjectSp.FindPropertyRelative(nameof(HVRVixxySubject.exceptions)),
-                        typeof(GameObject));
-                }
-
-                EditorGUILayout.Separator();
-
-                var validTargets = mySelectedElement.targets
-                    .Where(o => o != null)
+            if (validTargets.Length > 0)
+            {
+                var targetObject = validTargets.First();
+                var (types, nonTypes) = targetObject.GetComponents<Component>()
+                    .Where(component => component != null)
+                    .Select(component => component.GetType())
                     .Distinct()
-                    .ToArray();
+                    .Partition(type => HVR_VixxyPermitted.IsPermitted(type.FullName));
+                types.Remove(typeof(Transform));
+                types.Add(typeof(Transform));
 
-                EditorGUILayout.LabelField(HVRVixxyLocalizationPhrase.PropertiesLabel, EditorStyles.boldLabel);
-                if (mySelectedElement.selection != HVRVixxySelection.Normal || mySelectedElement.targets.Length > 1)
+                List<string> blendshapes = null;
+                if (targetObject.TryGetComponent<SkinnedMeshRenderer>(out var smr))
                 {
-                    EditorGUILayout.LabelField(HVRVixxyLocalizationPhrase.SampleFromLabel);
-                    EditorGUI.BeginDisabledGroup(mySelectedElement.selection == HVRVixxySelection.Normal);
-                    CreateArrayAddition(subjectSp.FindPropertyRelative(nameof(HVRVixxySubject.targets)), typeof(GameObject), true);
-                    EditorGUI.EndDisabledGroup();
+                    blendshapes = HVR_EditorHelpers.ListAllBlendshapes(smr);
                 }
+                Dictionary<MaterialPropertyType, List<string>> materialProperties = null;
+                if (targetObject.TryGetComponent<Renderer>(out var renderer))
+                {
+                    materialProperties = HVR_EditorHelpers.ListMostMaterialProperties(renderer);
+                    _numberOfMaterialSlots = renderer.sharedMaterials.Length;
+                }
+                else
+                {
+                    _numberOfMaterialSlots = 0;
+                }
+
 
                 var propertiesSp = subjectSp.FindPropertyRelative(nameof(HVRVixxySubject.properties));
-                if (validTargets.Length > 0)
+                foreach (var type in types)
                 {
-                    var targetObject = validTargets.First();
-                    var rootObject = targetObject;
+                    if (!_typeToWhichOpened.ContainsKey(type)) _typeToWhichOpened[type] = -1;
 
-                    if (_previousRootObject != rootObject || _types == null)
+                    var typeBox = VUI.Box();
+                    typeBox.Add(BuildComponentBox(type, targetObject, subjectPath, blendshapes, materialProperties));
+
+                    for (var propertyIndex = 0; propertyIndex < propertiesSp.arraySize; propertyIndex++)
                     {
-                        _previousRootObject = rootObject;
-                        (_types, _nonTypes) = targetObject.GetComponents<Component>()
-                            .Where(component => component != null)
-                            .Select(component => component.GetType())
-                            .Distinct()
-                            .Partition(type => HVR_VixxyPermitted.IsPermitted(type.FullName));
-                        _types.Remove(typeof(Transform));
-                        _types.Add(typeof(Transform));
+                        var propertySp = propertiesSp.GetArrayElementAtIndex(propertyIndex);
+                        if (propertySp == null) continue; // SerializeReference
+                        var fullClassNameSp = propertySp.FindPropertyRelative(nameof(HVRVixxyPropertyBase.fullClassName));
+                        if (fullClassNameSp == null) continue; // SerializeReference
+                        if (fullClassNameSp.stringValue != type.FullName) continue;
 
-                        foreach (var type in _types)
-                        {
-                            _typeToWhichOpened[type] = -1;
-                        }
-
-                        // Note to self: the "<SkinnedMeshRenderer>() is { } smr" syntax can return true even if there is no SkinnedMeshRenderer, so don't use that.
-                        var foundSmr = targetObject.TryGetComponent<SkinnedMeshRenderer>(out var smr);
-                        if (foundSmr)
-                        {
-                            _blendshapes = HVR_EditorHelpers.ListAllBlendshapes(smr);
-                        }
-                        else
-                        {
-                            _blendshapes = null;
-                        }
-
-                        var foundRenderer = targetObject.TryGetComponent<Renderer>(out var renderer);
-                        if (foundRenderer)
-                        {
-                            _materialProperties = HVR_EditorHelpers.ListMostMaterialProperties(renderer);
-                        }
-                        else
-                        {
-                            _materialProperties = null;
-                        }
+                        typeBox.Add(BuildProperty(targetObject, subjectPath, propertyIndex));
                     }
-
-                    foreach (var type in _types)
-                    {
-                        GUILayout.BeginVertical(HVR_EditorHelpers.GroupBoxStyle);
-                        DisplayComponentBox(type, targetObject, subjectSp, mySelectedElement, rootObject);
-
-                        for (var propertyIndex = 0; propertyIndex < propertiesSp.arraySize; propertyIndex++)
-                        {
-                            var propertySp = propertiesSp.GetArrayElementAtIndex(propertyIndex);
-                            if (propertySp != null) // SerializeReference
-                            {
-                                var fullClassNameSp = propertySp.FindPropertyRelative(nameof(HVRVixxyPropertyBase.fullClassName));
-                                if (fullClassNameSp != null) // SerializeReference
-                                {
-                                    var fullClassName = fullClassNameSp.stringValue;
-
-                                    if (fullClassName != type.FullName) continue;
-                                    if (DrawPropertyOrReturn(targetObject, propertySp, propertyIndex, propertiesSp)) return true;
-                                }
-                            }
-                        }
-
-                        GUILayout.EndVertical();
-                    }
-
-                    if (_nonTypes.Count > 0)
-                    {
-                        EditorGUILayout.HelpBox("The types of the following components are not in the list of allowed types, so they cannot be modified nor toggled.", MessageType.Info);
-                        foreach (var nonType in _nonTypes)
-                        {
-                            EditorGUI.BeginDisabledGroup(true);
-                            DisplayComponentObjectField(targetObject, nonType);
-                            EditorGUI.EndDisabledGroup();
-                        }
-                    }
+                    box.Add(typeBox);
                 }
 
-                EditorGUILayout.EndVertical();
+                if (nonTypes.Count > 0)
+                {
+                    box.Add(VUI.Help("The types of the following components are not in the list of allowed types, so they cannot be modified nor toggled.", HelpBoxMessageType.Info));
+                    foreach (var nonType in nonTypes)
+                    {
+                        box.Add(ComponentObjectField(targetObject, nonType, true));
+                    }
+                }
             }
-            EditorGUILayout.Separator();
 
-            return false;
+            return box;
         }
 
-        private bool DrawPropertyOrReturn(GameObject targetObject, SerializedProperty propertySp, int propertyIndex, SerializedProperty propertiesSp)
+        private VisualElement BuildProperty(GameObject targetObject, string subjectPath, int propertyIndex)
         {
-            EditorGUILayout.BeginVertical(HVR_EditorHelpers.GroupBoxStyle);
-            EditorGUILayout.BeginHorizontal();
+            var propertiesSp = serializedObject.FindProperty(subjectPath).FindPropertyRelative(nameof(HVRVixxySubject.properties));
+            var propertiesPath = propertiesSp.propertyPath;
+            var propertySp = propertiesSp.GetArrayElementAtIndex(propertyIndex);
+            var propertyPath = propertySp.propertyPath;
+
+            var box = VUI.Box();
+            var row = VUI.Row();
+            box.Add(row);
+
             var managedReferenceValue = propertySp.managedReferenceValue;
+            if (managedReferenceValue == null) return box;
+
+            // Several controls change this property: the whole property is outlined.
+            var subjects = my.subjects;
+            var otherControl = _selectedSubject >= 0 && _selectedSubject < subjects.Length && propertyIndex < subjects[_selectedSubject].properties.Count
+                               && _overlap.IsChangedByAnotherControl(subjects[_selectedSubject], subjects[_selectedSubject].properties[propertyIndex]);
+            if (otherControl) VUI.CyanOutline(box);
             var managedReferenceValueType = managedReferenceValue.GetType();
 
             var inheritsFromVixxyProperty = false;
-            Type genericType = null;
             {
                 var currentType = managedReferenceValueType;
                 while (currentType != null && currentType != typeof(object))
@@ -218,10 +247,6 @@ namespace HVR.Vixxy.Editor
                     if (currentType.IsGenericType && currentType.GetGenericTypeDefinition() == typeof(HVRVixxyProperty<>))
                     {
                         inheritsFromVixxyProperty = true;
-                        if (genericType == null)
-                        {
-                            genericType = currentType.GetGenericArguments()[0];
-                        }
                         break;
                     }
                     currentType = currentType.BaseType;
@@ -229,160 +254,182 @@ namespace HVR.Vixxy.Editor
             }
 
             var variantSp = propertySp.FindPropertyRelative(nameof(HVRVixxyPropertyBase.variant));
+            var isBlendShape = variantSp.intValue == (int)HVRVixxyPropertyVariant.BlendShape;
             if (inheritsFromVixxyProperty)
             {
-                if (variantSp.intValue == (int)HVRVixxyPropertyVariant.BlendShape)
+                if (isBlendShape)
                 {
-                    EditorGUILayout.LabelField("Blendshape", EditorStyles.boldLabel, GUILayout.Width(100));
+                    row.Add(VUI.Bold("Blendshape", 100));
                 }
                 else
                 {
                     var genericTypeName = managedReferenceValueType.Name;
                     if (genericTypeName.StartsWith("HVRVixxyProperty")) genericTypeName = genericTypeName.Substring("HVRVixxyProperty".Length);
-                    EditorGUILayout.LabelField($"{genericTypeName}", EditorStyles.boldLabel, GUILayout.Width(100));
+                    row.Add(VUI.Bold(genericTypeName, 100));
                 }
             }
             else if (managedReferenceValue is HVRVixxyPropertyBase)
             {
-                EditorGUILayout.LabelField($"Specialized Property of type {managedReferenceValueType.Name}", EditorStyles.boldLabel);
+                row.Add(VUI.Bold($"Specialized Property of type {managedReferenceValueType.Name}"));
             }
             else
             {
-                EditorGUILayout.LabelField($"CAUTION: Not a HVRVixxyPropertyBase, type is {managedReferenceValueType.FullName}", EditorStyles.boldLabel);
+                row.Add(VUI.Bold($"CAUTION: Not a HVRVixxyPropertyBase, type is {managedReferenceValueType.FullName}"));
             }
 
-            if (variantSp.intValue != (int)HVRVixxyPropertyVariant.BlendShape)
+            if (!isBlendShape)
             {
-                EditorGUI.BeginDisabledGroup(true);
-                // EditorGUILayout.PropertyField(propertySp.FindPropertyRelative(nameof(HVRVixxyPropertyBase.fullClassName)));
-                EditorGUILayout.PropertyField(variantSp, GUIContent.none);
-                EditorGUI.EndDisabledGroup();
+                var variantField = VUI.Bare(variantSp);
+                variantField.SetEnabled(false);
+                row.Add(variantField);
             }
 
-            EditorGUI.BeginDisabledGroup(managedReferenceValue is HVRVixxyPropertyBase { variant: HVRVixxyPropertyVariant.Standard });
-            EditorGUILayout.PropertyField(propertySp.FindPropertyRelative(nameof(HVRVixxyPropertyBase.propertyName)), GUIContent.none);
-            EditorGUI.EndDisabledGroup();
+            var nameField = VUI.Bare(propertySp.FindPropertyRelative(nameof(HVRVixxyPropertyBase.propertyName)));
+            nameField.SetEnabled(!(managedReferenceValue is HVRVixxyPropertyBase { variant: HVRVixxyPropertyVariant.Standard }));
+            row.Add(nameField);
 
+            // Neighbours of the same component type, to know where this property can move.
+            var currentFullClassName = propertySp.FindPropertyRelative(nameof(HVRVixxyPropertyBase.fullClassName)).stringValue;
+            var previousPropertyIndex = -1;
+            var nextPropertyIndex = -1;
+            for (var i = 0; i < propertiesSp.arraySize; i++)
             {
-                var currentFullClassName = propertySp.FindPropertyRelative(nameof(HVRVixxyPropertyBase.fullClassName)).stringValue;
+                if (i == propertyIndex) continue;
+                var otherFullClassNameSp = propertiesSp.GetArrayElementAtIndex(i)?.FindPropertyRelative(nameof(HVRVixxyPropertyBase.fullClassName));
+                if (otherFullClassNameSp == null || otherFullClassNameSp.stringValue != currentFullClassName) continue;
 
-                var previousPropertyIndex = -1;
-                var nextPropertyIndex = -1;
-                for (var i = 0; i < propertiesSp.arraySize; i++)
-                {
-                    if (i == propertyIndex) continue;
-                    var otherPropertySp = propertiesSp.GetArrayElementAtIndex(i);
-                    if (otherPropertySp == null) continue;
-                    var otherFullClassNameSp = otherPropertySp.FindPropertyRelative(nameof(HVRVixxyPropertyBase.fullClassName));
-                    if (otherFullClassNameSp == null) continue;
-                    if (otherFullClassNameSp.stringValue != currentFullClassName) continue;
-
-                    if (i < propertyIndex)
-                    {
-                        previousPropertyIndex = i;
-                    }
-                    else if (i > propertyIndex && nextPropertyIndex == -1)
-                    {
-                        nextPropertyIndex = i;
-                    }
-                }
-
-                EditorGUI.BeginDisabledGroup(previousPropertyIndex == -1);
-                if (GUILayout.Button(HVR_EditorHelpers.ArrowUpSymbol, GUILayout.Width(HVR_EditorHelpers.SwapElementWidth)))
-                {
-                    propertiesSp.MoveArrayElement(propertyIndex, previousPropertyIndex);
-                }
-                EditorGUI.EndDisabledGroup();
-                EditorGUI.BeginDisabledGroup(nextPropertyIndex == -1);
-                if (GUILayout.Button(HVR_EditorHelpers.ArrowDownSymbol, GUILayout.Width(HVR_EditorHelpers.SwapElementWidth)))
-                {
-                    propertiesSp.MoveArrayElement(propertyIndex, nextPropertyIndex);
-                }
-                EditorGUI.EndDisabledGroup();
+                if (i < propertyIndex) previousPropertyIndex = i;
+                else if (nextPropertyIndex == -1) nextPropertyIndex = i;
             }
 
-            if (GUILayout.Button($"{HVR_EditorHelpers.CrossSymbol}", GUILayout.Width(HVR_EditorHelpers.DeleteButtonWidth)))
+            row.Add(VUI.Btn(HVR_EditorHelpers.ArrowUpSymbol, () =>
             {
-                propertiesSp.DeleteArrayElementAtIndex(propertyIndex);
-
+                serializedObject.FindProperty(propertiesPath).MoveArrayElement(propertyIndex, previousPropertyIndex);
                 serializedObject.ApplyModifiedProperties();
-                return true; // Workaround array size change error
-            }
-
-            EditorGUILayout.EndHorizontal();
-
-            if (managedReferenceValueType == typeof(HVRVixxyPropertyColor)
-                && managedReferenceValue is HVRVixxyPropertyColor color
-                && color.propertyName.ToLowerInvariant().Contains("hdr"))
+                _editor.Rebuild();
+            }, HVR_EditorHelpers.SwapElementWidth + 6, previousPropertyIndex != -1));
+            row.Add(VUI.Btn(HVR_EditorHelpers.ArrowDownSymbol, () =>
             {
-                EditorGUILayout.HelpBox("If you need HDR colors, then delete this property and add it again, but click on HDR when adding the property.", MessageType.Warning);
+                serializedObject.FindProperty(propertiesPath).MoveArrayElement(propertyIndex, nextPropertyIndex);
+                serializedObject.ApplyModifiedProperties();
+                _editor.Rebuild();
+            }, HVR_EditorHelpers.SwapElementWidth + 6, nextPropertyIndex != -1));
+            row.Add(VUI.Btn(HVR_EditorHelpers.CrossSymbol, () =>
+            {
+                serializedObject.FindProperty(propertiesPath).DeleteArrayElementAtIndex(propertyIndex);
+                serializedObject.ApplyModifiedProperties();
+                _editor.Rebuild();
+            }, HVR_EditorHelpers.DeleteButtonWidth + 4));
+
+            if (managedReferenceValue is HVRVixxyPropertyColor color && color.propertyName.ToLowerInvariant().Contains("hdr"))
+            {
+                box.Add(VUI.Help("If you need HDR colors, then delete this property and add it again, but click on HDR when adding the property.", HelpBoxMessageType.Warning));
             }
 
             if (inheritsFromVixxyProperty)
             {
                 var choicesSp = propertySp.FindPropertyRelative(nameof(HVRVixxyProperty<object>.choices));
-
-                var choices = my.choices;
                 if (choicesSp.arraySize < my.NumberOfChoices)
                 {
                     choicesSp.arraySize = my.NumberOfChoices;
+                    serializedObject.ApplyModifiedProperties();
                 }
+
+                var opacitiesSp = propertySp.FindPropertyRelative(nameof(HVRVixxyPropertyBase.opacities));
+
+                var showOpacities = VixxyOverlap.ShowOpacities(otherControl, opacitiesSp);
+                if (showOpacities) VUI.EnsureOpacities(serializedObject, opacitiesSp, my.NumberOfChoices); // Only then are they written into the data
 
                 for (var choiceIndex = 0; choiceIndex < my.NumberOfChoices; choiceIndex++)
                 {
-                    EditorGUILayout.BeginHorizontal();
-                    var choiceElementSp = choicesSp.GetArrayElementAtIndex(choiceIndex);
+                    var choicePath = choicesSp.GetArrayElementAtIndex(choiceIndex).propertyPath;
+                    var choiceElementSp = serializedObject.FindProperty(choicePath);
+                    var description = HVRVixxyControlEditor.EditorChoiceDescription(choiceIndex, my.choices);
 
-                    var description = HVRVixxyControlEditor.EditorChoiceDescription(choiceIndex, choices);
+                    // When the opacities show, each choice has an opacity square and its description on a first line. The value is on a second line,
+                    // only when the square is on.
+                    var showValue = true;
+                    if (showOpacities)
+                    {
+                        var opacitySp = opacitiesSp.GetArrayElementAtIndex(choiceIndex);
+                        showValue = opacitySp.floatValue >= 0.5f;
+                        var head = VUI.Row();
+                        head.Add(VUI.OpacitySquare(serializedObject, opacitySp, _editor.Rebuild));
+                        head.Add(new Label(description));
+                        box.Add(head);
+                        if (!showValue) continue;
+                        description = "";
+                    }
+
+                    var choiceRow = VUI.Row();
+                    if (showOpacities) choiceRow.Add(VUI.Fixed("", VUI.OpacitySlotWidth));
                     if (managedReferenceValueType == typeof(HVRVixxyPropertyColorHDR))
                     {
-                        var from = choiceElementSp.colorValue;
-                        var to = EditorGUILayout.ColorField(new GUIContent(description), from, true, true, true);
-                        if (from != to)
+                        var colorField = new ColorField(description) { showAlpha = true, hdr = true, value = choiceElementSp.colorValue };
+                        colorField.style.flexGrow = 1;
+                        colorField.RegisterValueChangedCallback(evt =>
                         {
-                            choiceElementSp.colorValue = to;
-                        }
+                            var sp = serializedObject.FindProperty(choicePath);
+                            sp.colorValue = evt.newValue;
+                            serializedObject.ApplyModifiedProperties();
+                        });
+                        choiceRow.Add(colorField);
                     }
                     else
                     {
-                        EditorGUILayout.PropertyField(choiceElementSp, new GUIContent(description));
+                        var field = new PropertyField(choiceElementSp, description);
+                        field.style.flexGrow = 1;
+                        choiceRow.Add(field);
                     }
 
-                    if (inheritsFromVixxyProperty)
+                    var sampleButton = VUI.Btn("", () =>
                     {
-                        if (GUILayout.Button(new GUIContent(EditorGUIUtility.IconContent("Download-Available").image, HVRVixxyLocalizationPhrase.SampleValueFromSceneLabel), GUILayout.Width(25)))
+                        var currentProperty = serializedObject.FindProperty(propertyPath);
+                        if (HVR_EditorHelpers.TryCaptureProperty(targetObject, currentProperty.managedReferenceValue, currentProperty, out var capturedValue))
                         {
-                            if (HVR_EditorHelpers.TryCaptureProperty(targetObject, managedReferenceValue, propertySp, out var capturedValue))
-                            {
-                                TryApplyProperty(capturedValue, choiceElementSp);
-                            }
+                            TryApplyProperty(capturedValue, serializedObject.FindProperty(choicePath));
+                            serializedObject.ApplyModifiedProperties();
+                            _editor.Rebuild();
                         }
+                    }, 25, true, HVRVixxyLocalizationPhrase.SampleValueFromSceneLabel);
+                    // An icon-only button: without text it would shrink to its padding, so the icon is a real element with a size,
+                    // and the button has the height of a regular IMGUI button.
+                    sampleButton.style.height = 20;
+                    sampleButton.style.alignItems = Align.Center;
+                    sampleButton.style.justifyContent = Justify.Center;
+                    var icon = VUI.FindIcon("Import", "Refresh");
+                    if (icon != null)
+                    {
+                        var image = new Image { image = icon, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+                        image.style.width = 16;
+                        image.style.height = 16;
+                        sampleButton.Add(image);
                     }
-                    EditorGUILayout.EndHorizontal();
+                    else
+                    {
+                        sampleButton.text = "\u2193"; // No icon found in this version of the editor
+                    }
+                    choiceRow.Add(sampleButton);
+                    box.Add(choiceRow);
                 }
             }
 
-            if (managedReferenceValueType == typeof(HVRVixxyPropertyColor))
+            if (managedReferenceValueType == typeof(HVRVixxyPropertyColor) || managedReferenceValueType == typeof(HVRVixxyPropertyColorHDR))
             {
-                EditorGUILayout.PropertyField(propertySp.FindPropertyRelative(nameof(HVRVixxyPropertyColor.interpolation)));
-            }
-            if (managedReferenceValueType == typeof(HVRVixxyPropertyColorHDR))
-            {
-                EditorGUILayout.PropertyField(propertySp.FindPropertyRelative(nameof(HVRVixxyPropertyColorHDR.interpolation)));
+                box.Add(new PropertyField(propertySp.FindPropertyRelative(nameof(HVRVixxyPropertyColor.interpolation))));
             }
             if (managedReferenceValueType == typeof(HVRVixxyPropertyQuaternion))
             {
                 var interpolationSp = propertySp.FindPropertyRelative(nameof(HVRVixxyPropertyColor.interpolation));
-                EditorGUILayout.PropertyField(interpolationSp);
+                box.Add(new PropertyField(interpolationSp));
                 if (interpolationSp.intValue == (int)HVRVixxyPropertyQuaternionInterpolation.Euler)
                 {
                     // https://docs.unity3d.com/6000.4/Documentation/Manual/AnimationRotate.html#:~:text=if%20the%20rotation%20is%20greater%20than%20360%20degrees%2C%20the%20GameObject%20rotates%20fully
-                    EditorGUILayout.HelpBox("Euler interpolation allows rotations greater than 180 degrees (for example, 720 degrees).", MessageType.Info);
+                    box.Add(VUI.Help("Euler interpolation allows rotations greater than 180 degrees (for example, 720 degrees).", HelpBoxMessageType.Info));
                 }
             }
 
-            EditorGUILayout.EndVertical();
-            return false;
+            return box;
         }
 
         private static void TryApplyProperty(object capturedValue, SerializedProperty choiceElementSp)
@@ -397,169 +444,164 @@ namespace HVR.Vixxy.Editor
             else if (capturedValue is Object objectValue) { choiceElementSp.objectReferenceValue = objectValue; }
         }
 
-        private static void CreateArrayAddition(SerializedProperty whichArrayProperty, Type arrayType, bool limitToOne = false)
+        /// A list of object references with reorder / delete buttons and an "add" field.
+        private VisualElement ObjectArray(string ownerPath, string arrayName, Type arrayType, bool limitToOne)
         {
-            var useComponentDropdown = arrayType == typeof(Component);
-            for (var i = 0; i < (limitToOne ? Math.Min(1, whichArrayProperty.arraySize) : whichArrayProperty.arraySize); i++)
+            var root = new VisualElement();
+            var arrayPath = $"{ownerPath}.{arrayName}";
+            var arraySp = serializedObject.FindProperty(arrayPath);
+            var count = arraySp.arraySize;
+            var shown = limitToOne ? Math.Min(1, count) : count;
+
+            for (var i = 0; i < shown; i++)
             {
-                EditorGUILayout.BeginHorizontal();
-                var element = whichArrayProperty.GetArrayElementAtIndex(i);
-
-                if (useComponentDropdown && element.objectReferenceValue != null && element.objectReferenceValue.GetType() == typeof(Transform))
+                var index = i;
+                var row = VUI.Row();
+                row.Add(VUI.Bare(arraySp.GetArrayElementAtIndex(i)));
+                row.Add(VUI.Btn(HVR_EditorHelpers.ArrowUpSymbol, () => MoveElement(arrayPath, index, index - 1), HVR_EditorHelpers.SwapElementWidth + 6, i != 0));
+                row.Add(VUI.Btn(HVR_EditorHelpers.ArrowDownSymbol, () => MoveElement(arrayPath, index, index + 1), HVR_EditorHelpers.SwapElementWidth + 6, i != count - 1));
+                row.Add(VUI.Btn(HVR_EditorHelpers.CrossSymbol, () =>
                 {
-                    var t = (Transform)element.objectReferenceValue;
-                    var obj = EditorGUILayout.ObjectField(GUIContent.none, t.gameObject, typeof(GameObject), true);
-                    if (obj != t.gameObject && obj != t)
-                    {
-                        element.objectReferenceValue = obj;
-                    }
-                }
-                else
-                {
-                    EditorGUILayout.PropertyField(element, GUIContent.none);
-                }
-
-                if (useComponentDropdown && element.objectReferenceValue != null)
-                {
-                    var allComponents = new []{ "Type..." }.Concat(((Component)(element.objectReferenceValue)).gameObject
-                        .GetComponents<Component>() // GetComponents may contain null values for unloadable MonoBehaviours
-                        .Where(component => component != null)
-                        // .Where(component => component.GetType() != element.objectReferenceValue.GetType())
-                        .Select(component =>
-                        {
-                            var name = component.GetType().Name;
-                            return (name == "Transform" ? "GameObject" : name) + (component.GetType() == element.objectReferenceValue.GetType() ? " (current)" : "");
-                        })
-                        .Distinct())
-                        .ToArray();
-                    var switching = EditorGUILayout.Popup(0, allComponents, GUILayout.Width(60));
-                    if (switching > 0)
-                    {
-                        var components = ((Component)(element.objectReferenceValue)).gameObject
-                            .GetComponents<Component>() // GetComponents may contain null values for unloadable MonoBehaviours
-                            .Where(component => component != null)
-                            // .Where(component => component.GetType() != element.objectReferenceValue.GetType())
-                            .Distinct()
-                            .ToArray();
-                        element.objectReferenceValue = components[switching - 1];
-                    }
-                }
-
-                EditorGUI.BeginDisabledGroup(i == 0);
-                if (GUILayout.Button(HVR_EditorHelpers.ArrowUpSymbol, GUILayout.Width(HVR_EditorHelpers.SwapElementWidth)))
-                {
-                    whichArrayProperty.MoveArrayElement(i, i - 1);
-                }
-                EditorGUI.EndDisabledGroup();
-                EditorGUI.BeginDisabledGroup(i == whichArrayProperty.arraySize - 1);
-                if (GUILayout.Button(HVR_EditorHelpers.ArrowDownSymbol, GUILayout.Width(HVR_EditorHelpers.SwapElementWidth)))
-                {
-                    whichArrayProperty.MoveArrayElement(i, i + 1);
-                }
-                EditorGUI.EndDisabledGroup();
-
-                if (GUILayout.Button(HVR_EditorHelpers.CrossSymbol, GUILayout.Width(HVR_EditorHelpers.DeleteButtonWidth)))
-                {
-                    whichArrayProperty.GetArrayElementAtIndex(i).objectReferenceValue = null;
-                    whichArrayProperty.DeleteArrayElementAtIndex(i);
-                    return; // Reason why the return is here: Please check the comment in VixenLayoutChangeProperties, look for a DeleteArrayElementAtIndex invocation.
-                }
-
-                EditorGUILayout.EndHorizontal();
+                    var sp = serializedObject.FindProperty(arrayPath);
+                    sp.GetArrayElementAtIndex(index).objectReferenceValue = null;
+                    sp.DeleteArrayElementAtIndex(index);
+                    serializedObject.ApplyModifiedProperties();
+                    _editor.Rebuild();
+                }, HVR_EditorHelpers.DeleteButtonWidth + 4));
+                root.Add(row);
             }
 
-            if (!limitToOne || whichArrayProperty.arraySize == 0)
+            if (!limitToOne || count == 0)
             {
-                EditorGUILayout.BeginHorizontal();
-                EditorGUILayout.LabelField(HVR_EditorHelpers.PlusSymbol, GUILayout.Width(15));
-                var newAddition = EditorGUILayout.ObjectField(GUIContent.none, null, arrayType, true);
-                EditorGUILayout.LabelField(GUIContent.none, GUILayout.Width(25));
-                EditorGUILayout.EndHorizontal();
-                if (newAddition != null)
+                var addRow = VUI.Row();
+                addRow.Add(VUI.Fixed(HVR_EditorHelpers.PlusSymbol, 15));
+                var addField = new ObjectField { objectType = arrayType, allowSceneObjects = true };
+                addField.style.flexGrow = 1;
+                addField.RegisterValueChangedCallback(evt =>
                 {
-                    var newIndex = whichArrayProperty.arraySize;
-                    whichArrayProperty.InsertArrayElementAtIndex(newIndex);
-                    whichArrayProperty.GetArrayElementAtIndex(newIndex).objectReferenceValue = newAddition;
-                }
+                    if (evt.newValue == null) return;
+                    var sp = serializedObject.FindProperty(arrayPath);
+                    var newIndex = sp.arraySize;
+                    sp.InsertArrayElementAtIndex(newIndex);
+                    sp.GetArrayElementAtIndex(newIndex).objectReferenceValue = evt.newValue;
+                    serializedObject.ApplyModifiedProperties();
+                    _editor.Rebuild();
+                });
+                addRow.Add(addField);
+                addRow.Add(VUI.Fixed("", 25));
+                root.Add(addRow);
             }
+            return root;
         }
 
-        private void DisplayComponentBox(Type targetedType, GameObject targetObject,
-            SerializedProperty selectedElementSp, HVRVixxySubject mySelectedElement, GameObject rootObject)
+        private void MoveElement(string arrayPath, int from, int to)
         {
-            EditorGUILayout.BeginHorizontal();
-
-            EditorGUI.BeginDisabledGroup(true);
-            var componentNullable = DisplayComponentObjectField(targetObject, targetedType);
-            EditorGUI.EndDisabledGroup();
-
-            EditorGUILayout.EndHorizontal();
-
-            NEW(targetedType, selectedElementSp, mySelectedElement, rootObject, componentNullable);
+            serializedObject.FindProperty(arrayPath).MoveArrayElement(from, to);
+            serializedObject.ApplyModifiedProperties();
+            _editor.Rebuild();
         }
 
-        private void NEW(Type targetedType, SerializedProperty selectedElementSp, HVRVixxySubject mySelectedElement, GameObject rootObject, Component componentNullable)
+        private VisualElement BuildComponentBox(Type targetedType, GameObject targetObject, string subjectPath,
+            List<string> blendshapes, Dictionary<MaterialPropertyType, List<string>> materialProperties)
         {
+            var root = new VisualElement();
+            root.Add(ComponentObjectField(targetObject, targetedType, true));
+
             var isRenderer = typeof(Renderer).IsAssignableFrom(targetedType);
             var isSkinnedMeshRenderer = targetedType == typeof(SkinnedMeshRenderer);
 
-            EditorGUILayout.BeginHorizontal();
-            _typeToWhichOpened[targetedType] = GUILayout.Toolbar(_typeToWhichOpened[targetedType], new[]
-            {
-                HVRVixxyLocalizationPhrase.JustPropertiesLabel,
-                isRenderer ? HVRVixxyLocalizationPhrase.MaterialLabel : null,
-                isSkinnedMeshRenderer ? HVRVixxyLocalizationPhrase.BlendshapesLabel : null,
-            }.Where(s => s != null).ToArray());
+            // Tabs: -1 = closed, 0 = properties, 1 = material, 2 = blendshapes (those that apply, in order)
+            var tabs = new List<(string label, int id)> { (HVRVixxyLocalizationPhrase.JustPropertiesLabel, 0) };
+            if (isRenderer) tabs.Add((HVRVixxyLocalizationPhrase.MaterialLabel, 1));
+            if (isSkinnedMeshRenderer) tabs.Add((HVRVixxyLocalizationPhrase.BlendshapesLabel, 2));
 
-            EditorGUI.BeginDisabledGroup(_typeToWhichOpened[targetedType] == -1);
-            if (GUILayout.Button("_", GUILayout.Width(25)))
+            var content = new VisualElement();
+            var tabRow = VUI.Row();
+            var labels = new List<string>();
+            foreach (var tab in tabs) labels.Add(tab.label);
+            ToggleButtonGroup group = null;
+            int IndexOfOpened()
             {
-                _typeToWhichOpened[targetedType] = -1;
-            }
-            EditorGUI.EndDisabledGroup();
-            EditorGUILayout.EndHorizontal();
-
-            var showProperties = _typeToWhichOpened[targetedType] == 0;
-            var showMaterials = isRenderer && _typeToWhichOpened[targetedType] == 1;
-            var showBlendshapes = isSkinnedMeshRenderer && _typeToWhichOpened[targetedType] == 2;
-
-            if (_typeToWhichOpened[targetedType] != -1)
-            {
-                GUI.SetNextControlName("search");
-                _search = EditorGUILayout.TextField(HVRVixxyLocalizationPhrase.SearchLabel, _search);
-                if (_focusNext)
+                for (var i = 0; i < tabs.Count; i++)
                 {
-                    _focusNext = false;
-                    EditorGUI.FocusTextInControl("search");
+                    if (_typeToWhichOpened[targetedType] == tabs[i].id) return i;
+                }
+                return -1;
+            }
+            void Fill()
+            {
+                content.Clear();
+                VUI.SetToolbar(group, tabs.Count, IndexOfOpened());
+                if (_typeToWhichOpened[targetedType] != -1)
+                {
+                    FillTabContent(content, targetedType, subjectPath, blendshapes, materialProperties, Fill);
                 }
             }
+            group = VUI.Toolbar(labels, IndexOfOpened(), index =>
+            {
+                _typeToWhichOpened[targetedType] = tabs[index].id;
+                Fill();
+            });
+            group.style.flexGrow = 1;
+            tabRow.Add(group);
+            tabRow.Add(VUI.Btn("_", () =>
+            {
+                _typeToWhichOpened[targetedType] = -1;
+                Fill();
+            }, 25));
+            root.Add(tabRow);
+            root.Add(content);
+            Fill();
+            return root;
+        }
 
+        private void FillTabContent(VisualElement content, Type targetedType, string subjectPath,
+            List<string> blendshapes, Dictionary<MaterialPropertyType, List<string>> materialProperties, Action refreshSelf)
+        {
+            var which = _typeToWhichOpened[targetedType];
+            var isRenderer = typeof(Renderer).IsAssignableFrom(targetedType);
+            var isSkinnedMeshRenderer = targetedType == typeof(SkinnedMeshRenderer);
+
+            // The search only filters the result list, so typing does not rebuild the field that has focus.
+            var results = new VisualElement();
+            var searchField = new TextField(HVRVixxyLocalizationPhrase.SearchLabel) { value = _search ?? "" };
+            searchField.RegisterValueChangedCallback(evt =>
+            {
+                _search = evt.newValue;
+                results.Clear();
+                FillResults(results, which, targetedType, subjectPath, blendshapes, materialProperties, isRenderer, isSkinnedMeshRenderer);
+            });
+            content.Add(searchField);
+            content.Add(results);
+            FillResults(results, which, targetedType, subjectPath, blendshapes, materialProperties, isRenderer, isSkinnedMeshRenderer);
+        }
+
+        private void AddProperty(string subjectPath, object managedReferenceValue)
+        {
+            var propertiesSp = serializedObject.FindProperty(subjectPath).FindPropertyRelative(nameof(HVRVixxySubject.properties));
+            var indexToPutData = propertiesSp.arraySize;
+            propertiesSp.arraySize = indexToPutData + 1;
+            propertiesSp.GetArrayElementAtIndex(indexToPutData).managedReferenceValue = managedReferenceValue;
+            serializedObject.ApplyModifiedProperties();
+            _editor.Rebuild();
+        }
+
+        private void FillResults(VisualElement results, int which, Type targetedType, string subjectPath,
+            List<string> blendshapes, Dictionary<MaterialPropertyType, List<string>> materialProperties, bool isRenderer, bool isSkinnedMeshRenderer)
+        {
             var hasSearch = !string.IsNullOrEmpty(_search) && _search.Length < MaxSearchQueryLength && (_search.Length >= 3 || (_search.Length == 2 && HasAnyNonLetterNonSpace.IsMatch(_search)) || _search.StartsWith(" "));
 
-            if (showProperties)
+            if (which == 0)
             {
-                List<VProp> props = new List<VProp>()
-                    // .Concat(targetedType.GetFields(BindingFlags.Public | BindingFlags.Instance | BindingFlags.NonPublic)
-                    //     .Where(field => !field.IsInitOnly && !field.IsLiteral)
-                    //     .Select(field => new VProp
-                    //     {
-                    //         name = field.Name,
-                    //         type = field.FieldType,
-                    //         isPermitted = HVRVixxyPermitted.AllowArbitraryFieldAccess || HVRVixxyPermitted.IsStandardAccessPermitted(targetedType.FullName, field.Name),
-                    //     }))
-                    .Concat(targetedType.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.NonPublic)
-                        .Where(prop => prop.CanWrite)
-                        .Select(prop =>
-                        {
-                            var type = prop.PropertyType;
-                            return new VProp
-                            {
-                                name = prop.Name,
-                                type = type,
-                                isPermitted = HVR_VixxyPermitted.AllowArbitraryPropertyAccess || HVR_VixxyPermitted.IsStandardAccessPermitted(targetedType.FullName, prop.Name),
-                                isStoredTypeSupported = IsStoredTypeSupported(type)
-                            };
-                        }))
+                var props = targetedType.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.NonPublic)
+                    .Where(prop => prop.CanWrite)
+                    .Select(prop => new VProp
+                    {
+                        name = prop.Name,
+                        type = prop.PropertyType,
+                        isPermitted = HVR_VixxyPermitted.AllowArbitraryPropertyAccess || HVR_VixxyPermitted.IsStandardAccessPermitted(targetedType.FullName, prop.Name),
+                        isStoredTypeSupported = IsStoredTypeSupported(prop.PropertyType)
+                    })
                     .Distinct()
                     .OrderBy(prop => !prop.isPermitted)
                     .ThenBy(prop => !prop.isStoredTypeSupported)
@@ -571,132 +613,126 @@ namespace HVR.Vixxy.Editor
                 {
                     if (!prop.isPermitted && !HVRVixxyControlEditor._developerViewFoldout) continue;
 
-                    EditorGUI.BeginDisabledGroup(!prop.isPermitted);
-                    EditorGUILayout.BeginHorizontal();
-                    EditorGUILayout.TextField(prop.name);
-                    if (prop.type.IsEnum)
+                    var row = VUI.Row();
+                    var nameField = new TextField { value = prop.name, isReadOnly = true };
+                    nameField.style.flexGrow = 1;
+                    row.Add(nameField);
+                    var typeText = prop.type.IsEnum ? $"enum {prop.type.Name}" : prop.isStoredTypeSupported ? prop.type.Name : $"{prop.type.Name} (not supported)";
+                    var typeField = new TextField { value = typeText, isReadOnly = true };
+                    typeField.style.flexGrow = 1;
+                    row.Add(typeField);
+                    var capturedProp = prop;
+                    row.Add(VUI.Btn(HVR_EditorHelpers.PlusSymbol, () =>
                     {
-                        EditorGUILayout.TextField($"enum {prop.type.Name}");
-                    }
-                    else
-                    {
-                        if (prop.isStoredTypeSupported)
-                        {
-                            EditorGUILayout.TextField(prop.type.Name);
-                        }
-                        else
-                        {
-                            EditorGUILayout.TextField($"{prop.type.Name} (not supported)");
-                        }
-                    }
-
-                    if (GUILayout.Button(HVR_EditorHelpers.PlusSymbol, GUILayout.Width(HVR_EditorHelpers.PlusButtonWidth)))
-                    {
-                        var managedReferenceValue = ToPropertyOrNull(targetedType, prop);
-                        if (managedReferenceValue != null)
-                        {
-                            var propertiesSp = selectedElementSp.FindPropertyRelative(nameof(HVRVixxySubject.properties));
-
-                            var indexToPutData = propertiesSp.arraySize;
-                            propertiesSp.arraySize = indexToPutData + 1;
-                            propertiesSp.GetArrayElementAtIndex(indexToPutData).managedReferenceValue = managedReferenceValue;
-                        }
-                    }
-
-                    EditorGUILayout.EndHorizontal();
-                    EditorGUI.EndDisabledGroup();
+                        var value = ToPropertyOrNull(targetedType, capturedProp);
+                        if (value != null) AddProperty(subjectPath, value);
+                    }, HVR_EditorHelpers.PlusButtonWidth + 6));
+                    row.SetEnabled(prop.isPermitted);
+                    results.Add(row);
                 }
             }
 
-            if (showBlendshapes && _blendshapes != null)
+            if (which == 2 && isSkinnedMeshRenderer && blendshapes != null)
             {
-                void AddBlendshape(string blendshape)
+                object NewBlendshape(string blendshape) => new HVRVixxyPropertyFloat
                 {
-                    var propertiesSp = selectedElementSp.FindPropertyRelative(nameof(HVRVixxySubject.properties));
-
-                    var indexToPutData = propertiesSp.arraySize;
-                    propertiesSp.arraySize = indexToPutData + 1;
-                    propertiesSp.GetArrayElementAtIndex(indexToPutData).managedReferenceValue = new HVRVixxyPropertyFloat
-                    {
-                        fullClassName = targetedType.FullName,
-                        variant = HVRVixxyPropertyVariant.BlendShape,
-                        propertyName = blendshape,
-                    };
-                }
-                if (GUILayout.Button($"+ {HVRVixxyLocalizationPhrase.AddArbitraryBlendshapeLabel}"))
-                {
-                    AddBlendshape("");
-                }
-                foreach (var blendshape in _blendshapes)
+                    fullClassName = targetedType.FullName,
+                    variant = HVRVixxyPropertyVariant.BlendShape,
+                    propertyName = blendshape,
+                };
+                results.Add(VUI.Btn($"+ {HVRVixxyLocalizationPhrase.AddArbitraryBlendshapeLabel}", () => AddProperty(subjectPath, NewBlendshape(""))));
+                foreach (var blendshape in blendshapes)
                 {
                     if (hasSearch && !IsSearchMatch(blendshape)) continue;
 
-                    EditorGUILayout.BeginHorizontal();
-                    EditorGUILayout.TextField(blendshape);
-                    if (GUILayout.Button(HVRVixxyLocalizationPhrase.AddLabel, GUILayout.Width(60)))
-                    {
-                        AddBlendshape(blendshape);
-                    }
-                    EditorGUILayout.EndHorizontal();
+                    var row = VUI.Row();
+                    var nameField = new TextField { value = blendshape, isReadOnly = true };
+                    nameField.style.flexGrow = 1;
+                    row.Add(nameField);
+                    var name = blendshape;
+                    row.Add(VUI.Btn(HVRVixxyLocalizationPhrase.AddLabel, () => AddProperty(subjectPath, NewBlendshape(name)), 60));
+                    results.Add(row);
                 }
             }
 
-            if (showMaterials && _materialProperties != null)
+            if (which == 1 && isRenderer && _numberOfMaterialSlots > 0)
             {
-                foreach (var mptypeToProperties in _materialProperties)
+                results.Add(VUI.Bold(HVRVixxyLocalizationPhrase.MaterialSlotsLabel));
+                for (var slot = 0; slot < _numberOfMaterialSlots; slot++)
+                {
+                    var slotNumber = slot;
+                    var row = VUI.Row();
+                    var nameField = new TextField { value = $"Material #{slotNumber}", isReadOnly = true };
+                    nameField.style.flexGrow = 1;
+                    row.Add(nameField);
+                    row.Add(VUI.Btn(HVRVixxyLocalizationPhrase.AddLabel, () => AddProperty(subjectPath, new HVRVixxyPropertyMaterial
+                    {
+                        fullClassName = targetedType.FullName,
+                        variant = HVRVixxyPropertyVariant.Standard,
+                        propertyName = $"{HVRVixxyControl.MaterialSwapPrefix}{slotNumber}]",
+                    }), 60));
+                    results.Add(row);
+                }
+            }
+
+            if (which == 1 && isRenderer && materialProperties != null)
+            {
+                foreach (var mptypeToProperties in materialProperties)
                 {
                     if (mptypeToProperties.Value.Count <= 0) continue;
 
-                    EditorGUILayout.LabelField(mptypeToProperties.Key.ToString(), EditorStyles.boldLabel);
-
+                    results.Add(VUI.Bold(mptypeToProperties.Key.ToString()));
+                    var mptype = mptypeToProperties.Key;
                     foreach (var materialProperty in mptypeToProperties.Value)
                     {
                         if (hasSearch && !IsSearchMatch(materialProperty)) continue;
 
-                        var mptype = mptypeToProperties.Key;
-
-                        EditorGUILayout.BeginHorizontal();
-                        EditorGUILayout.TextField(materialProperty);
-                        if (GUILayout.Button(mptype == MaterialPropertyType.Vector ? "Vector4" : HVRVixxyLocalizationPhrase.AddLabel, GUILayout.Width(55)))
+                        var propertyName = materialProperty;
+                        var row = VUI.Row();
+                        var nameField = new TextField { value = propertyName, isReadOnly = true };
+                        nameField.style.flexGrow = 1;
+                        row.Add(nameField);
+                        row.Add(VUI.Btn(mptype == MaterialPropertyType.Vector ? "Vector4" : HVRVixxyLocalizationPhrase.AddLabel,
+                            () => AddProperty(subjectPath, GenerateProperty(mptype, targetedType, propertyName)), 55));
+                        if (mptype == MaterialPropertyType.Vector)
                         {
-                            var propertiesSp = selectedElementSp.FindPropertyRelative(nameof(HVRVixxySubject.properties));
-
-                            var indexToPutData = propertiesSp.arraySize;
-                            propertiesSp.arraySize = indexToPutData + 1;
-                            propertiesSp.GetArrayElementAtIndex(indexToPutData).managedReferenceValue = GenerateProperty(mptype, targetedType, materialProperty);
-                        }
-                        if (mptype == MaterialPropertyType.Vector
-                            && GUILayout.Button("HDR", GUILayout.Width(55)))
-                        {
-                            var propertiesSp = selectedElementSp.FindPropertyRelative(nameof(HVRVixxySubject.properties));
-
-                            var indexToPutData = propertiesSp.arraySize;
-                            propertiesSp.arraySize = indexToPutData + 1;
-                            propertiesSp.GetArrayElementAtIndex(indexToPutData).managedReferenceValue = new HVRVixxyPropertyColorHDR
+                            row.Add(VUI.Btn("HDR", () => AddProperty(subjectPath, new HVRVixxyPropertyColorHDR
                             {
                                 fullClassName = targetedType.FullName,
                                 variant = HVRVixxyPropertyVariant.MaterialProperty,
-                                propertyName = materialProperty,
-                            };
-                        }
-                        if (mptype == MaterialPropertyType.Vector
-                            && GUILayout.Button("Color", GUILayout.Width(55)))
-                        {
-                            var propertiesSp = selectedElementSp.FindPropertyRelative(nameof(HVRVixxySubject.properties));
-
-                            var indexToPutData = propertiesSp.arraySize;
-                            propertiesSp.arraySize = indexToPutData + 1;
-                            propertiesSp.GetArrayElementAtIndex(indexToPutData).managedReferenceValue = new HVRVixxyPropertyColor
+                                propertyName = propertyName,
+                            }), 55));
+                            row.Add(VUI.Btn("Color", () => AddProperty(subjectPath, new HVRVixxyPropertyColor
                             {
                                 fullClassName = targetedType.FullName,
                                 variant = HVRVixxyPropertyVariant.MaterialProperty,
-                                propertyName = materialProperty,
-                            };
+                                propertyName = propertyName,
+                            }), 55));
                         }
-                        EditorGUILayout.EndHorizontal();
+                        results.Add(row);
                     }
                 }
             }
+        }
+
+        private static VisualElement ComponentObjectField(GameObject targetObject, Type targetedType, bool disabled)
+        {
+            VisualElement field;
+            if (typeof(Component).IsAssignableFrom(targetedType))
+            {
+                targetObject.TryGetComponent(targetedType, out var foundComp);
+                field = new ObjectField { objectType = targetedType, allowSceneObjects = true, value = foundComp };
+            }
+            else if (targetedType == typeof(GameObject))
+            {
+                field = new ObjectField { objectType = typeof(GameObject), allowSceneObjects = true, value = targetObject };
+            }
+            else
+            {
+                field = new TextField { value = targetedType.Name };
+            }
+            field.SetEnabled(!disabled);
+            return field;
         }
 
         private static object ToPropertyOrNull(Type targetedType, VProp prop)
@@ -793,46 +829,10 @@ namespace HVR.Vixxy.Editor
             }
         }
 
-        private static Component DisplayComponentObjectField(GameObject targetObject, Type targetedType)
-        {
-            Component componentNullable = null;
-            if (typeof(Component).IsAssignableFrom(targetedType))
-            {
-                var didFindComp = targetObject.TryGetComponent(targetedType, out var foundComp);
-                componentNullable = didFindComp ? foundComp : null;
-                EditorGUILayout.ObjectField(foundComp, targetedType, true);
-            }
-            else if (targetedType == typeof(GameObject))
-            {
-                EditorGUILayout.ObjectField(targetObject, typeof(GameObject), true);
-            }
-            else
-            {
-                EditorGUILayout.TextField(targetedType.Name);
-            }
-
-            return componentNullable;
-        }
-
         private bool IsSearchMatch(string isPropertyNameMatch)
         {
             var propertyName = isPropertyNameMatch.ToLowerInvariant();
             return (_search ?? "").ToLowerInvariant().Split(' ').All(needle => propertyName.Contains(needle));
-        }
-
-        private void SubjectsListElement(Rect rect, int index, bool isactive, bool isfocused)
-        {
-            var element = subjectsReorderableList.serializedProperty.GetArrayElementAtIndex(index);
-
-            // EditorGUI.PropertyField(
-            // new Rect(rect.x, rect.y, rect.width, EditorGUIUtility.singleLineHeight),
-            // element.FindPropertyRelative(nameof(HVRVixxySubject.targets))
-            // );
-            var subject = my.subjects[index];
-            EditorGUI.LabelField(
-                new Rect(rect.x, rect.y, rect.width, EditorGUIUtility.singleLineHeight),
-                ComputeLabel(index, subject)
-            );
         }
 
         private static string ComputeLabel(int index, HVRVixxySubject subject)

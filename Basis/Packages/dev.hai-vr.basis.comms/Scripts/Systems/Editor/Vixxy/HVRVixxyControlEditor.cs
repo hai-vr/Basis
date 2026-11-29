@@ -3,7 +3,9 @@ using System.Linq;
 using HVR.Basis.Comms;
 using HVR.Basis.Comms.Editor;
 using UnityEditor;
+using UnityEditor.UIElements;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace HVR.Vixxy.Editor
 {
@@ -22,12 +24,13 @@ namespace HVR.Vixxy.Editor
         public static bool _filtersFoldout;
         public static bool _developerViewFoldout;
 
-        private VMenuItem _menuItem;
         private VLayoutSettings _settings;
         private VLayoutChangeProperties _changeProperties;
         private VLayoutToggleObjects _toggleObjects;
         private VLayoutFilters _filters;
         private VLayoutDeveloperView _developerView;
+
+        private VisualElement _content;
 
         private void OnEnable()
         {
@@ -38,72 +41,93 @@ namespace HVR.Vixxy.Editor
             _developerView = new VLayoutDeveloperView(this);
         }
 
-        public override void OnInspectorGUI()
+        public override VisualElement CreateInspectorGUI()
         {
             var my = (HVRVixxyControl)target;
             HVRAvatarCommsEditor.EnsureAvatarHasPrefab(my.transform);
 
-            var isPlaying = Application.isPlaying;
-            if (isPlaying)
+            var root = new VisualElement();
+            _content = new VisualElement();
+            root.Add(_content);
+
+            // These change what is shown, so the inspector is built again when they change.
+            foreach (var path in new[]
+                     {
+                         nameof(HVRVixxyControl.transition),
+                         nameof(HVRVixxyControl.networked),
+                         nameof(HVRVixxyControl.advancedNetworking),
+                         $"{nameof(HVRVixxyControl.address)}.{nameof(HVRAddressSelector.path)}",
+                         $"{nameof(HVRVixxyControl.address)}.{nameof(HVRAddressSelector.asset)}",
+                     })
             {
-                EditorGUILayout.HelpBox(HVRVixxyLocalizationPhrase.MsgCannotEditInPlayMode, MessageType.Warning);
+                root.TrackPropertyValue(serializedObject.FindProperty(path), _ => Rebuild());
             }
 
-            var anyChanged = false;
-            if (_settings.LayoutChoices()) return;
-            if (_settings.LayoutSettings()) return;
+            // Live edits in play mode bake the control again.
+            root.TrackSerializedObjectValue(serializedObject, _ =>
+            {
+                if (Application.isPlaying) ((HVRVixxyControl)target).DebugOnly_ReBakeControl();
+            });
 
-            _toggleObjectsFoldout = HaiEFCommon.LilFoldout(HVRVixxyLocalizationPhrase.ToggleObjectsViewLabel, "", _toggleObjectsFoldout, ref anyChanged, my.activations.Length > 0, FilledColor);
-            if (_toggleObjectsFoldout)
-            {
-                if (_toggleObjects.LayoutToggleObjects()) return;
-            }
-            _changePropertiesFoldout = HaiEFCommon.LilFoldout(HVRVixxyLocalizationPhrase.ChangePropertiesViewLabel, "", _changePropertiesFoldout, ref anyChanged, my.subjects.Length > 0, FilledColor);
-            if (_changePropertiesFoldout)
-            {
-                if (_changeProperties.LayoutChangePropertiesPart()) return;
-            }
-            EditorGUILayout.Separator();
+            root.RegisterCallback<AttachToPanelEvent>(_ => Undo.undoRedoPerformed += Rebuild);
+            root.RegisterCallback<DetachFromPanelEvent>(_ => Undo.undoRedoPerformed -= Rebuild);
 
-            EditorGUILayout.LabelField(HVRVixxyLocalizationPhrase.AdvancedLabel, EditorStyles.boldLabel);
-            _advancedSettingsFoldout = HaiEFCommon.LilFoldout(HVRVixxyLocalizationPhrase.AddressAndNetworking, "", _advancedSettingsFoldout, ref anyChanged);
-            if (_advancedSettingsFoldout)
+            BuildContent();
+            return root;
+        }
+
+        /// Builds the whole inspector again. Used after structural changes (choices, subjects, arrays) and undo.
+        internal void Rebuild()
+        {
+            if (_content == null || target == null) return;
+            serializedObject.Update();
+            _content.Clear();
+            BuildContent();
+        }
+
+        private void BuildContent()
+        {
+            var my = (HVRVixxyControl)target;
+
+            if (Application.isPlaying)
             {
-                if (_settings.LayoutAdvancedSettings()) return;
+                _content.Add(VUI.Help(HVRVixxyLocalizationPhrase.MsgCannotEditInPlayMode, HelpBoxMessageType.Warning));
             }
+
+            _content.Add(_settings.BuildChoices());
+            _content.Add(_settings.BuildSettings());
+
+            var toggleObjects = VUI.MakeFoldout(HVRVixxyLocalizationPhrase.ToggleObjectsViewLabel, _toggleObjectsFoldout, value => _toggleObjectsFoldout = value, my.activations.Length > 0, FilledColor);
+            toggleObjects.Add(_toggleObjects.Build());
+            _content.Add(toggleObjects);
+
+            var changeProperties = VUI.MakeFoldout(HVRVixxyLocalizationPhrase.ChangePropertiesViewLabel, _changePropertiesFoldout, value => _changePropertiesFoldout = value, my.subjects.Length > 0, FilledColor);
+            changeProperties.Add(_changeProperties.Build());
+            _content.Add(changeProperties);
+
+            _content.Add(VUI.Space());
+            _content.Add(VUI.Bold(HVRVixxyLocalizationPhrase.AdvancedLabel));
+            var advanced = VUI.MakeFoldout(HVRVixxyLocalizationPhrase.AddressAndNetworking, _advancedSettingsFoldout, value => _advancedSettingsFoldout = value);
+            advanced.Add(_settings.BuildAdvancedSettings());
+            _content.Add(advanced);
 
             if (my.transition == HVRVixxyTransitionMode.Advanced)
             {
-                _filtersFoldout = HaiEFCommon.LilFoldout(HVRVixxyLocalizationPhrase.AdvancedTransitionLabel, "", _filtersFoldout, ref anyChanged, my.filters.Count > 0, FilledColor);
-                if (_filtersFoldout)
-                {
-                    if (_filters.Layout()) return;
-                }
+                var filters = VUI.MakeFoldout(HVRVixxyLocalizationPhrase.AdvancedTransitionLabel, _filtersFoldout, value => _filtersFoldout = value, my.filters.Count > 0, FilledColor);
+                filters.Add(_filters.Build());
+                _content.Add(filters);
             }
 
-            EditorGUILayout.Separator();
-            EditorGUILayout.LabelField(HVRVixxyLocalizationPhrase.DebugLabel, EditorStyles.boldLabel);
-            _developerViewFoldout = HaiEFCommon.LilFoldout(HVRVixxyLocalizationPhrase.DeveloperViewLabel, "", _developerViewFoldout, ref anyChanged);
-            if (_developerViewFoldout)
-            {
-                if (_developerView.Layout()) return;
-            }
+            _content.Add(VUI.Space());
+            _content.Add(VUI.Bold(HVRVixxyLocalizationPhrase.DebugLabel));
+            var developer = VUI.MakeFoldout(HVRVixxyLocalizationPhrase.DeveloperViewLabel, _developerViewFoldout, value => _developerViewFoldout = value);
+            developer.Add(_developerView.Build());
+            var defaultInspector = new VisualElement();
+            InspectorElement.FillDefaultInspector(defaultInspector, serializedObject, this);
+            developer.Add(defaultInspector);
+            _content.Add(developer);
 
-            var wasModified = serializedObject.hasModifiedProperties;
-            serializedObject.ApplyModifiedProperties();
-            if (wasModified && Application.isPlaying)
-            {
-                my.DebugOnly_ReBakeControl();
-            }
-
-            if (_developerViewFoldout)
-            {
-                DrawDefaultInspector();
-                if (Application.isPlaying)
-                {
-                    Repaint();
-                }
-            }
+            _content.Bind(serializedObject);
         }
 
         public static void LayoutAddressSelector(SerializedProperty property)
@@ -142,6 +166,7 @@ namespace HVR.Vixxy.Editor
         public void AddChoice()
         {
             var my = (HVRVixxyControl)target;
+            Undo.RecordObject(my, HVRVixxyLocalizationPhrase.AddChoiceLabel);
             my.choices = my.choices.Concat(new[] { new HVRVixxyChoiceControl
             {
                 value = my.choices.Length
@@ -152,6 +177,8 @@ namespace HVR.Vixxy.Editor
             {
                 var last = activation.choices.Last();
                 activation.choices = activation.choices.Concat(new[] { last }).ToArray();
+                activation.EnsureOpacityCount(newNumberOfChoices - 1);
+                activation.opacities = activation.opacities.Concat(new[] { activation.opacities.Length > 0 ? activation.opacities.Last() : 1f }).ToArray();
             }
             foreach (var subject in my.subjects)
             {
@@ -160,7 +187,7 @@ namespace HVR.Vixxy.Editor
                     property.PruneArrays(newNumberOfChoices);
                 }
             }
-            Undo.RecordObject(my, HVRVixxyLocalizationPhrase.AddChoiceLabel);
+            EditorUtility.SetDirty(my);
         }
 
         public void RemoveChoice(int choiceIndex)
@@ -168,9 +195,12 @@ namespace HVR.Vixxy.Editor
             var my = (HVRVixxyControl)target;
             if (!my.HasThreeOrMoreChoices) return;
 
+            Undo.RecordObject(my, HVRVixxyLocalizationPhrase.RemoveChoiceLabel);
             foreach (var activation in my.activations)
             {
+                activation.EnsureOpacityCount(activation.choices.Length);
                 activation.choices = activation.choices.Where((_, i) => i != choiceIndex).ToArray();
+                activation.opacities = activation.opacities.Where((_, i) => i != choiceIndex).ToArray();
             }
             foreach (var subject in my.subjects)
             {
@@ -181,7 +211,7 @@ namespace HVR.Vixxy.Editor
                 }
             }
             my.choices = my.choices.Where((_, i) => i != choiceIndex).ToArray();
-            Undo.RecordObject(my, HVRVixxyLocalizationPhrase.RemoveChoiceLabel);
+            EditorUtility.SetDirty(my);
         }
 
         public void MoveChoiceUp(int choiceIndex)
@@ -204,9 +234,12 @@ namespace HVR.Vixxy.Editor
             var my = (HVRVixxyControl)target;
             if (fromIndex >= my.choices.Length || toIndex >= my.choices.Length) return;
 
+            Undo.RecordObject(my, "Swap choices");
             foreach (var activation in my.activations)
             {
                 (activation.choices[fromIndex], activation.choices[toIndex]) = (activation.choices[toIndex], activation.choices[fromIndex]);
+                activation.EnsureOpacityCount(activation.choices.Length);
+                (activation.opacities[fromIndex], activation.opacities[toIndex]) = (activation.opacities[toIndex], activation.opacities[fromIndex]);
             }
             foreach (var subject in my.subjects)
             {
@@ -216,8 +249,7 @@ namespace HVR.Vixxy.Editor
                 }
             }
             (my.choices[fromIndex], my.choices[toIndex]) = (my.choices[toIndex], my.choices[fromIndex]);
-
-            Undo.RecordObject(my, "Swap choices");
+            EditorUtility.SetDirty(my);
         }
 
         internal static string EditorChoiceDescription(int choiceIndex, HVRVixxyChoiceControl[] choices)
