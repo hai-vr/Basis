@@ -63,6 +63,10 @@ namespace HVR.Vixxy
         internal float _objectiveValue;
         internal float _actuatedValue;
 
+        // Component condition: while it overrides this control, the value of the address is kept aside and does not act.
+        private bool _isConditionOverridingThis;
+        private float _clampedAddressValue;
+
         [NonSerialized] internal string Address;
         [NonSerialized] internal int AddressId;
         [NonSerialized] internal bool HasMoreThanTwoChoices;
@@ -74,6 +78,7 @@ namespace HVR.Vixxy
         [NonSerialized] internal float MinimumValue;
         [NonSerialized] internal float MaximumValue;
         [NonSerialized] internal List<HVRVixxyFilterBase> Filters;
+        [NonSerialized] internal HVRComponentCondition ComponentConditionNullable;
 
         [NonSerialized] internal bool Networked;
         [NonSerialized] internal HVRVixxyNetworkingType NetworkingType;
@@ -118,6 +123,10 @@ namespace HVR.Vixxy
             orchestrator = VixxySetup.EnsureInitialized(this, isWearer);
             _context = orchestrator.Context();
 
+            if (ComponentConditionNullable != null) ComponentConditionNullable.OnConditionChanged -= WhenConditionChanged;
+            ComponentConditionNullable = GetComponent<HVRComponentCondition>();
+            if (ComponentConditionNullable != null) ComponentConditionNullable.OnConditionChanged += WhenConditionChanged;
+            _isConditionOverridingThis = false;
             // The orchestrator sits inside the avatar (or is the scene's own), so this is the avatar's BasisLayeredControl.
             _layered = BasisLayeredControl.GetOrCreate(orchestrator);
 
@@ -188,6 +197,8 @@ namespace HVR.Vixxy
             _variableStore.SubmitOrDefineDefaultValue(AddressId, defaultValue);
 
             _registeredActuator = orchestrator.RegisterActuator(AddressId, this, OnImplicitAddressUpdated);
+            if (ComponentConditionNullable != null) orchestrator.RegisterComponentCondition(ComponentConditionNullable);
+            _clampedAddressValue = defaultValue;
             _previousValue = HVR_VixxyUtil.BogusInitializationNumber; // The first value received always goes through, even if it is 0.
             _objectiveValue = defaultValue;
             if (Filters.Count == 0)
@@ -241,7 +252,31 @@ namespace HVR.Vixxy
                 orchestrator.UnregisterActuator(_registeredActuator);
                 _registeredActuator = null;
             }
+            if (ComponentConditionNullable != null)
+            {
+                ComponentConditionNullable.OnConditionChanged -= WhenConditionChanged;
+                orchestrator.UnregisterComponentCondition(ComponentConditionNullable);
+                ComponentConditionNullable = null;
+            }
             ReleaseAllLayers();
+        }
+
+        private void WhenConditionChanged(HVRComponentConditionEffect effect, float priorityValue)
+        {
+            if (effect == HVRComponentConditionEffect.OverrideValue)
+            {
+                _isConditionOverridingThis = true;
+                if (Mathf.Approximately(priorityValue, _previousValue)) return;
+                ReevaluateObjectives(priorityValue);
+            }
+            else
+            {
+                // Back to the value of the address.
+                _isConditionOverridingThis = false;
+                if (Mathf.Approximately(_clampedAddressValue, _previousValue)) return;
+                ReevaluateObjectives(_clampedAddressValue);
+            }
+            orchestrator.PassActuatorChanged(this);
         }
 
         private void ApplyAvatarReady(bool isWearer)
@@ -600,6 +635,9 @@ namespace HVR.Vixxy
             // However, orchestrator.PassAddressUpdated operates per-address. It might actuate this if another actuator occupies a different range.
             if (value < MinimumValue) value = MinimumValue;
             else if (value > MaximumValue) value = MaximumValue;
+
+            _clampedAddressValue = value;
+            if (_isConditionOverridingThis) return;
 
             // This function can be called multiple times with the same value (e.g. values submitted by an external program).
             // Only proceed if there's a substantial change.

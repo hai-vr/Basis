@@ -167,6 +167,44 @@ namespace HVR.Basis.Comms.Tests.Editor
         }
 
         [Test]
+        public void ComponentConditionInspector_Builds_WithEveryKindOfSubject()
+        {
+            _go = new GameObject("Condition");
+            var withRenderer = new GameObject("With renderer");
+            _others.Add(withRenderer);
+            var renderer = withRenderer.AddComponent<MeshRenderer>();
+            var light = withRenderer.AddComponent<Light>();
+            var condition = _go.AddComponent<HVRComponentCondition>();
+            condition.priorities = new[]
+            {
+                new HVRComponentConditionPriority { subjects = new Component[] { renderer, withRenderer.transform, light, null }, condition = HVRComponentConditionCheck.AreAllEnabled },
+                new HVRComponentConditionPriority { subjects = new Component[0], condition = HVRComponentConditionCheck.IsAnyDisabled },
+            };
+            var root = Build(condition, out var editor);
+            Assert.Greater(CountElements(root), 10);
+            Object.DestroyImmediate(editor);
+        }
+
+        [Test]
+        public void ComponentConditionInspector_ADroppedGameObject_UsesItsRenderer_UnlessDowngraded()
+        {
+            var withRenderer = new GameObject("With renderer");
+            _others.Add(withRenderer);
+            var renderer = withRenderer.AddComponent<MeshRenderer>();
+            var light = withRenderer.AddComponent<Light>();
+            var plain = new GameObject("Plain");
+            _others.Add(plain);
+
+            Assert.AreSame(renderer, global::Systems.Editor.HVRComponentConditionEditor.Resolve(withRenderer, null), "a GameObject with a Renderer: the Renderer");
+            Assert.AreSame(renderer, global::Systems.Editor.HVRComponentConditionEditor.Resolve(withRenderer.transform, null), "a Transform counts as its GameObject");
+            Assert.AreSame(plain.transform, global::Systems.Editor.HVRComponentConditionEditor.Resolve(plain, null), "no Renderer: the GameObject (its Transform)");
+            Assert.AreSame(light, global::Systems.Editor.HVRComponentConditionEditor.Resolve(light, null), "a specific component is kept");
+            Assert.AreSame(withRenderer.transform, global::Systems.Editor.HVRComponentConditionEditor.Resolve(withRenderer, withRenderer.transform), "downgraded to the GameObject: picking the same GameObject keeps it");
+            Assert.AreSame(plain.transform, global::Systems.Editor.HVRComponentConditionEditor.Resolve(plain, renderer), "another GameObject replaces the subject");
+            Assert.IsNull(global::Systems.Editor.HVRComponentConditionEditor.Resolve(null, renderer), "cleared");
+        }
+
+        [Test]
         public void ControlInspector_BuildsForAnEmptyControl()
         {
             _go = new GameObject("Control");

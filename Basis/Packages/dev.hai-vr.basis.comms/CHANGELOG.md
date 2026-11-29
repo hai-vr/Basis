@@ -5,6 +5,12 @@ Changelog
 
 New additions:
 - Add material swaps in Vixxy: a Material property named m_Materials.Array.data[N] replaces the material of slot N of a renderer.
+- Add HVR Component Condition component (ported from Haï~'s 2025-08-30 work).
+  - A Component Condition can momentarily override the value of the Vixxy controls on its GameObject, based on whether any or all of some components are enabled or disabled.
+  - A component is enabled when its GameObject is active in the hierarchy and its own enabled state, if it has one, is on. A Transform stands for its GameObject.
+  - Conditions are evaluated every frame after BasisLayeredControl applied the layers; chained conditions settle within the frame (5 to 9 passes at most).
+  - Works whatever the enabled state of the component or its GameObject.
+  - Allowed in avatar content policy.
 
 Changes:
 - Vixxy controls no longer depend on their own enabled state, or the active state of their GameObject and its parents.

@@ -173,6 +173,7 @@ MonoBehaviour:
   - HVR.Vixxy.HVRVixxyMenuItem
   - HVR.Vixxy.HVRVixxyAggregator
   - HVR.Basis.Comms.HVRMeasure
+  - HVR.Basis.Comms.HVRComponentCondition
   - Basis.Shims.BasisPermissionEventShim
   - BasisPlatformSwitch
   - Basis.Shims.BasisPlatformEventShim

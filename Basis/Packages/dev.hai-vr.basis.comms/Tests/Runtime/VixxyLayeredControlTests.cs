@@ -700,5 +700,306 @@ namespace HVR.Basis.Comms.Tests
             Assert.AreEqual("First", renderer.sharedMaterials[1].name.Replace(" (Instance)", ""));
             UnityEngine.TestTools.LogAssert.NoUnexpectedReceived();
         }
+
+        // ---------- component condition ----------
+
+        /// A frame as the update driver runs it: Vixxy, BasisLayeredControl, then the component conditions.
+        private static void Frame(HVRVixxyControl control)
+        {
+            control.orchestrator.SimulateTick();
+            BasisLayeredControl.SimulateAll();
+            HVRCommsUpdateDriver.SimulateComponentConditions();
+        }
+
+        private static void SetValueInFrame(HVRVixxyControl control, float value)
+        {
+            AcquisitionService.SceneInstance.Submit(control.AddressId, value);
+            Frame(control);
+        }
+
+        private GameObject NewWatched(string name, bool active)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(_root.transform);
+            go.SetActive(active);
+            return go;
+        }
+
+        /// A control that turns the object on at 1 and off at 0.
+        private HVRVixxyControl NewSwitch(string name, GameObject switched)
+        {
+            var control = NewControl(name, _root.transform);
+            control.activations = new[] { new HVRVixxyActivation { component = switched.transform, threshold = ActivationThreshold.Blended, choices = new[] { false, true } } };
+            return control;
+        }
+
+        private static HVRComponentCondition AddCondition(HVRVixxyControl control, GameObject watched, HVRComponentConditionCheck condition, float output) =>
+            AddCondition(control, watched.transform, condition, output);
+
+        private static HVRComponentCondition AddCondition(HVRVixxyControl control, Component watched, HVRComponentConditionCheck condition, float output)
+        {
+            var componentCondition = control.gameObject.AddComponent<HVRComponentCondition>();
+            componentCondition.priorities = new[] { new HVRComponentConditionPriority { subjects = new Component[] { watched }, condition = condition, effect = HVRComponentConditionEffect.OverrideValue, output = output } };
+            return componentCondition;
+        }
+
+        [Test]
+        public void ComponentCondition_OverridesWhileVisible_ThenGoesBackToTheAddressValue()
+        {
+            var watched = NewWatched("Watched", false);
+            var switcher = NewSwitch("Switch", watched);
+            var control = NewControl("Toggle", _root.transform, Subject(_target, Scale(Vector3.one, Vector3.one * 2f)));
+            AddCondition(control, watched, HVRComponentConditionCheck.IsAnyEnabled, 1f);
+            Activate(switcher);
+            Activate(control);
+            Frame(control);
+            AssertScale(1f, _target.transform);
+
+            SetValueInFrame(switcher, 1f);
+            Assert.IsTrue(watched.activeSelf);
+            AssertScale(2f, _target.transform); // in the same frame
+
+            SetValueInFrame(control, 0f);
+            AssertScale(2f, _target.transform); // the address does not act while overridden
+
+            SetValueInFrame(switcher, 0f);
+            AssertScale(1f, _target.transform); // back to the address value
+            SetValueInFrame(control, 1f);
+            AssertScale(2f, _target.transform);
+            SetValueInFrame(control, 0f);
+            AssertScale(1f, _target.transform);
+        }
+
+        [Test]
+        public void ComponentCondition_WatchedObjectToggledOutsideOfVixxy_IsSeenOnTheNextFrame()
+        {
+            var holder = NewWatched("Holder", true);
+            var watched = NewWatched("Watched", false);
+            watched.transform.SetParent(holder.transform);
+            var control = NewControl("Toggle", _root.transform, Subject(_target, Scale(Vector3.one, Vector3.one * 2f)));
+            AddCondition(control, watched, HVRComponentConditionCheck.IsAnyEnabled, 1f);
+            Activate(control);
+            Frame(control);
+            AssertScale(1f, _target.transform);
+
+            watched.SetActive(true); // e.g. in the Hierarchy, or by another script
+            Frame(control);
+            AssertScale(2f, _target.transform);
+
+            holder.SetActive(false); // a parent
+            Frame(control);
+            AssertScale(1f, _target.transform);
+            holder.SetActive(true);
+            Frame(control);
+            AssertScale(2f, _target.transform);
+        }
+
+        [Test]
+        public void ComponentCondition_WatchedRendererDisabledOutsideOfVixxy_IsSeenOnTheNextFrame()
+        {
+            var watched = NewWatched("Watched", true);
+            var renderer = watched.AddComponent<MeshRenderer>();
+            var control = NewControl("Toggle", _root.transform, Subject(_target, Scale(Vector3.one, Vector3.one * 2f)));
+            AddCondition(control, renderer, HVRComponentConditionCheck.IsAnyEnabled, 1f);
+            Activate(control);
+            Frame(control);
+            AssertScale(2f, _target.transform);
+
+            renderer.enabled = false;
+            Frame(control);
+            AssertScale(1f, _target.transform);
+        }
+
+        [Test]
+        public void ComponentCondition_ATransformSubject_OnlyLooksAtItsGameObject_EvenWithARenderer()
+        {
+            var watched = NewWatched("Watched", true);
+            var renderer = watched.AddComponent<MeshRenderer>();
+            var control = NewControl("Toggle", _root.transform, Subject(_target, Scale(Vector3.one, Vector3.one * 2f)));
+            AddCondition(control, watched.transform, HVRComponentConditionCheck.IsAnyEnabled, 1f);
+            Activate(control);
+            renderer.enabled = false;
+            Frame(control);
+            AssertScale(2f, _target.transform); // the renderer is ignored
+            watched.SetActive(false);
+            Frame(control);
+            AssertScale(1f, _target.transform);
+        }
+
+        [Test]
+        public void ComponentCondition_IsEnabled_NeedsTheGameObjectActiveInHierarchy_AndTheComponentEnabled()
+        {
+            var parent = NewWatched("Parent", true);
+            var watched = NewWatched("Watched", true);
+            watched.transform.SetParent(parent.transform);
+            var behaviour = watched.AddComponent<Light>();
+            var collider = watched.AddComponent<BoxCollider>();
+            var renderer = watched.AddComponent<MeshRenderer>();
+            var lodGroup = watched.AddComponent<LODGroup>();
+            var filter = watched.AddComponent<MeshFilter>(); // no enabled state
+
+            foreach (var c in new Component[] { watched.transform, behaviour, collider, renderer, lodGroup, filter })
+            {
+                Assert.IsTrue(HVRComponentCondition.IsEnabled(c), c.GetType().Name);
+            }
+            Assert.IsFalse(HVRComponentCondition.HasEnabledState(watched.transform));
+            Assert.IsFalse(HVRComponentCondition.HasEnabledState(filter));
+            Assert.IsTrue(HVRComponentCondition.HasEnabledState(behaviour));
+            Assert.IsTrue(HVRComponentCondition.HasEnabledState(lodGroup));
+
+            behaviour.enabled = false;
+            collider.enabled = false;
+            renderer.enabled = false;
+            lodGroup.enabled = false;
+            Assert.IsFalse(HVRComponentCondition.IsEnabled(behaviour));
+            Assert.IsFalse(HVRComponentCondition.IsEnabled(collider));
+            Assert.IsFalse(HVRComponentCondition.IsEnabled(renderer));
+            Assert.IsFalse(HVRComponentCondition.IsEnabled(lodGroup));
+            Assert.IsTrue(HVRComponentCondition.IsEnabled(filter));
+            Assert.IsTrue(HVRComponentCondition.IsEnabled(watched.transform));
+
+            behaviour.enabled = true;
+            parent.SetActive(false); // not active in the hierarchy, although active itself
+            Assert.IsFalse(HVRComponentCondition.IsEnabled(behaviour));
+            Assert.IsFalse(HVRComponentCondition.IsEnabled(filter));
+            Assert.IsFalse(HVRComponentCondition.IsEnabled(watched.transform));
+            Assert.IsFalse(HVRComponentCondition.IsEnabled(null));
+        }
+
+        [Test]
+        public void ComponentCondition_AllAndAny_EnabledAndDisabled()
+        {
+            var a = NewWatched("A", true);
+            var b = NewWatched("B", false);
+            void Expect(HVRComponentConditionCheck check, bool passes)
+            {
+                var target = NewWatched("Target " + check, true); // one target per check: the controls do not interfere
+                var control = NewControl("Toggle " + check, _root.transform, Subject(target, Scale(Vector3.one, Vector3.one * 2f)));
+                var condition = control.gameObject.AddComponent<HVRComponentCondition>();
+                condition.priorities = new[] { new HVRComponentConditionPriority { subjects = new Component[] { a.transform, b.transform }, condition = check, effect = HVRComponentConditionEffect.OverrideValue, output = 1f } };
+                condition.fallbackEffect = HVRComponentConditionEffect.OverrideValue;
+                condition.fallbackOutput = 0f;
+                Activate(control);
+                Frame(control);
+                AssertScale(passes ? 2f : 1f, target.transform);
+            }
+            Expect(HVRComponentConditionCheck.IsAnyEnabled, true);
+            Expect(HVRComponentConditionCheck.AreAllEnabled, false);
+            Expect(HVRComponentConditionCheck.IsAnyDisabled, true);
+            Expect(HVRComponentConditionCheck.AreAllDisabled, false);
+        }
+
+        [Test]
+        public void ComponentCondition_AddedByCodeOnAnActiveObject_ThenFilledIn_Works()
+        {
+            // As in Test in Editor, where NDMF generates the avatar in play mode: the component runs Awake before its fields are set.
+            var watched = NewWatched("Watched", true);
+            var go = new GameObject("Toggle");
+            go.transform.SetParent(_root.transform);
+            var componentCondition = go.AddComponent<HVRComponentCondition>(); // active: Awake runs now, with no priorities
+            go.SetActive(false);
+            componentCondition.priorities = new[] { new HVRComponentConditionPriority { subjects = new Component[] { watched.transform }, condition = HVRComponentConditionCheck.AreAllEnabled, effect = HVRComponentConditionEffect.OverrideValue, output = 1f } };
+            componentCondition.fallbackEffect = HVRComponentConditionEffect.OverrideValue;
+            componentCondition.fallbackOutput = 0f;
+            var control = go.AddComponent<HVRVixxyControl>();
+            control.networked = false;
+            control.subjects = new[] { Subject(_target, Scale(Vector3.one, Vector3.one * 2f)) };
+            Activate(control);
+            Frame(control);
+            AssertScale(2f, _target.transform);
+            watched.SetActive(false);
+            Frame(control);
+            AssertScale(1f, _target.transform);
+        }
+
+        [Test]
+        public void ComponentCondition_AppliesAtStart()
+        {
+            var watched = NewWatched("Watched", true);
+            var control = NewControl("Toggle", _root.transform, Subject(_target, Scale(Vector3.one, Vector3.one * 2f)));
+            AddCondition(control, watched, HVRComponentConditionCheck.IsAnyEnabled, 1f);
+            Activate(control);
+            Frame(control);
+            AssertScale(2f, _target.transform);
+        }
+
+        [Test]
+        public void ComponentCondition_FallbackCanOverride()
+        {
+            var watched = NewWatched("Watched", true);
+            var control = NewControl("Toggle", _root.transform, Subject(_target, Scale(Vector3.one, Vector3.one * 2f)));
+            var componentCondition = AddCondition(control, watched, HVRComponentConditionCheck.AreAllDisabled, 0f);
+            componentCondition.fallbackEffect = HVRComponentConditionEffect.OverrideValue;
+            componentCondition.fallbackOutput = 1f;
+            Activate(control);
+            Frame(control);
+            AssertScale(2f, _target.transform);
+        }
+
+        [Test]
+        public void ComponentCondition_ChainedConditions_SettleInTheSameFrame()
+        {
+            var first = NewWatched("First", false);
+            var second = NewWatched("Second", false);
+            var switcher = NewSwitch("Switch", first);
+            var middle = NewSwitch("Middle", second);
+            AddCondition(middle, first, HVRComponentConditionCheck.IsAnyEnabled, 1f);
+            var control = NewControl("Toggle", _root.transform, Subject(_target, Scale(Vector3.one, Vector3.one * 2f)));
+            AddCondition(control, second, HVRComponentConditionCheck.IsAnyEnabled, 1f);
+            Activate(switcher);
+            Activate(middle);
+            Activate(control);
+            Frame(control);
+            AssertScale(1f, _target.transform);
+
+            SetValueInFrame(switcher, 1f);
+            Assert.IsTrue(second.activeSelf);
+            AssertScale(2f, _target.transform);
+        }
+
+        [Test]
+        public void ComponentCondition_RenderersCountOnlyWhenEnabled()
+        {
+            var watched = NewWatched("Watched", true);
+            var renderer = watched.AddComponent<MeshRenderer>();
+            renderer.enabled = false;
+            var control = NewControl("Toggle", _root.transform, Subject(_target, Scale(Vector3.one, Vector3.one * 2f)));
+            AddCondition(control, renderer, HVRComponentConditionCheck.IsAnyEnabled, 1f); // the Renderer itself (a Transform would only look at the GameObject)
+            Activate(control);
+            Frame(control);
+            AssertScale(1f, _target.transform);
+        }
+
+        [Test]
+        public void ComponentCondition_DisabledCondition_StillWorks()
+        {
+            var watched = NewWatched("Watched", true);
+            var control = NewControl("Toggle", _root.transform, Subject(_target, Scale(Vector3.one, Vector3.one * 2f)));
+            AddCondition(control, watched, HVRComponentConditionCheck.IsAnyEnabled, 1f).enabled = false;
+            Activate(control);
+            Frame(control);
+            AssertScale(2f, _target.transform);
+        }
+
+        [Test]
+        public void ComponentCondition_SharedByTwoControls_SurvivesTheDestructionOfOne()
+        {
+            var watched = NewWatched("Watched", false);
+            var switcher = NewSwitch("Switch", watched);
+            var other = NewWatched("Other", true);
+            other.transform.localScale = Vector3.one * 5f;
+            var control = NewControl("Toggle", _root.transform, Subject(_target, Scale(Vector3.one, Vector3.one * 2f)));
+            var second = control.gameObject.AddComponent<HVRVixxyControl>();
+            second.networked = false;
+            second.subjects = new[] { Subject(other, Scale(Vector3.one, Vector3.one * 3f)) };
+            AddCondition(control, watched, HVRComponentConditionCheck.IsAnyEnabled, 1f);
+            Activate(switcher);
+            Activate(control);
+            Frame(control);
+
+            Object.DestroyImmediate(control);
+            SetValueInFrame(switcher, 1f);
+            AssertScale(3f, other.transform);
+        }
     }
 }

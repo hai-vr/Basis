@@ -50,6 +50,7 @@ namespace HVR.Vixxy.Editor
             }
             root.Add(VUI.Space());
 
+            var dependsOnCondition = my.TryGetComponent<HVRComponentCondition>(out var componentCondition);
             if (!_editor.IsSystemAddress())
             {
                 var foundMenu = my.TryGetComponent<HVRVixxyMenuItem>(out var menu);
@@ -70,9 +71,12 @@ namespace HVR.Vixxy.Editor
                 var isControlNotDrivenByAnAddress = _outsideMenus.Count == 0 && !foundMenu && (!my.address.TryResolvePath(out var actualAddress) || HVRAddress.IsSystemAddressName(actualAddress));
                 if (isControlNotDrivenByAnAddress)
                 {
-                    root.Add(VUI.Bold("What activates this control?"));
+                    root.Add(VUI.Bold(dependsOnCondition ? "Should something else activate this control?" : "What activates this control?"));
                     root.Add(SelectAddressButton(-1f, "Select..."));
-                    root.Add(VUI.Help("This control is not activated by anything. Make sure you select one using the button above.", HelpBoxMessageType.Warning));
+                    if (!dependsOnCondition)
+                    {
+                        root.Add(VUI.Help("This control is not activated by anything. Make sure you select one using the button above.", HelpBoxMessageType.Warning));
+                    }
                 }
                 else if (!isMenuDriven)
                 {
@@ -80,11 +84,28 @@ namespace HVR.Vixxy.Editor
                     root.Add(ExistingAddress());
                 }
 
+                if (!dependsOnCondition)
+                {
+                    var add = VUI.Btn($"{HVR_EditorHelpers.PlusSymbol} Add component condition", () =>
+                    {
+                        var comp = Undo.AddComponent<HVRComponentCondition>(my.gameObject);
+                        comp.priorities[0].output = 0f;
+                        ComponentUtility.MoveComponentUp(comp);
+                        _editor.Rebuild();
+                    });
+                    add.style.flexGrow = 1;
+                    root.Add(add);
+                }
             }
             else
             {
                 root.Add(VUI.Bold("This control is activated by a special input."));
                 root.Add(ExistingAddress());
+            }
+            if (dependsOnCondition)
+            {
+                root.Add(VUI.Bold("This control depends on a component condition."));
+                root.Add(VUI.ReadOnlyObject(null, componentCondition, typeof(HVRComponentCondition)));
             }
             root.Add(VUI.Space());
 
@@ -246,6 +267,15 @@ namespace HVR.Vixxy.Editor
                         };
                         _editor.Rebuild();
                     }
+                    else if (selected == VAddressSelection.MakeComponentCondition)
+                    {
+                        if (!my.TryGetComponent<HVRComponentCondition>(out _))
+                        {
+                            var comp = Undo.AddComponent<HVRComponentCondition>(my.gameObject);
+                            ComponentUtility.MoveComponentUp(comp);
+                        }
+                        _editor.Rebuild();
+                    }
                     else
                     {
                         var prop = serializedObject.FindProperty(nameof(HVRVixxyControl.address));
@@ -298,6 +328,7 @@ namespace HVR.Vixxy.Editor
     {
         public const string MakeMenu = "make.menu";
         public const string MakeMenuNewGameObject = "make.menu_new_gameobject";
+        public const string MakeComponentCondition = "make.component_condition";
 
         private static readonly string[] Visemes = { "sil", "PP", "FF", "TH", "DD", "kk", "CH", "SS", "nn", "RR", "aa", "E", "ih", "oh", "ou", };
         private static readonly string[] FaceTracking = { "BrowDownLeft", "BrowDownRight", "BrowInnerUp", "BrowInnerUpLeft", "BrowInnerUpRight", "BrowLowererLeft", "BrowLowererRight", "BrowOuterUpLeft", "BrowOuterUpRight", "BrowPinchLeft", "BrowPinchRight", "CheekPuffSuck", "CheekPuffSuckLeft", "CheekPuffSuckRight", "CheekSquintLeft", "CheekSquintRight", "EyeLeftX", "EyeLidLeft", "EyeLidRight", "EyeRightX", "EyeSquintLeft", "EyeSquintRight", "EyeY", "JawClench", "JawMandibleRaise", "JawOpen", "JawX", "JawZ", "LipFunnel", "LipFunnelLowerLeft", "LipFunnelLowerRight", "LipFunnelUpperLeft", "LipFunnelUpperRight", "LipPucker", "LipPuckerLowerLeft", "LipPuckerLowerRight", "LipPuckerUpperLeft", "LipPuckerUpperRight", "LipSuckCornerLeft", "LipSuckCornerRight", "LipSuckLower", "LipSuckLowerLeft", "LipSuckLowerRight", "LipSuckUpper", "LipSuckUpperLeft", "LipSuckUpperRight", "MouthClosed", "MouthCornerPullLeft", "MouthCornerPullRight", "MouthCornerSlantLeft", "MouthCornerSlantRight", "MouthDimpleLeft", "MouthDimpleRight", "MouthFrownLeft", "MouthFrownRight", "MouthLowerDownLeft", "MouthLowerDownRight", "MouthLowerX", "MouthPressLeft", "MouthPressRight", "MouthRaiserLower", "MouthRaiserUpper", "MouthSmileLeft", "MouthSmileRight", "MouthStretchLeft", "MouthStretchRight", "MouthTightenerLeft", "MouthTightenerRight", "MouthUpperDeepenLeft", "MouthUpperDeepenRight", "MouthUpperUpLeft", "MouthUpperUpRight", "MouthUpperX", "NasalConstrictLeft", "NasalConstrictRight", "NasalDilationLeft", "NasalDilationRight", "NeckFlexLeft", "NeckFlexRight", "NoseSneerLeft", "NoseSneerRight", "SoftPalateClose", "ThroatSwallow", "TongueArchY", "TongueOut", "TongueRoll", "TongueShape", "TongueTwistLeft", "TongueTwistRight", "TongueX", "TongueY" };
@@ -319,6 +350,7 @@ namespace HVR.Vixxy.Editor
 
             root.AddChild(NewAdvancedDropdownItem(MakeMenu, HVRVixxyLocalizationPhrase.MenuItemLabel));
             root.AddChild(NewAdvancedDropdownItem(MakeMenuNewGameObject, HVRVixxyLocalizationPhrase.MenuItemNewGameObjectLabel));
+            root.AddChild(NewAdvancedDropdownItem(MakeComponentCondition, HVRVixxyLocalizationPhrase.ComponentCondition));
             root.AddChild(CreateVisemeDropdown());
             root.AddChild(NewAdvancedDropdownItem(HVRAddress.System.User.VoiceGain.address, HVRVixxyLocalizationPhrase.VoiceGainLabel));
             root.AddChild(CreateFaceTrackingDropdown(HVRVixxyLocalizationPhrase.FaceTrackingLabel, FaceTracking));

@@ -22,6 +22,7 @@ namespace HVR.Basis.Comms
 
         private static readonly ProfilerMarker VixxyMarker = new ProfilerMarker("HVRComms.VixxyOrchestrator");
         private static readonly ProfilerMarker LayeredControlMarker = new ProfilerMarker("HVRComms.BasisLayeredControl");
+        private static readonly ProfilerMarker ComponentConditionMarker = new ProfilerMarker("HVRComms.ComponentCondition");
         private static readonly ProfilerMarker ActivityMarker = new ProfilerMarker("HVRComms.FaceTrackingActivity");
         private static readonly ProfilerMarker VariableNetworkingMarker = new ProfilerMarker("HVRComms.VariableNetworking");
         private static readonly ProfilerMarker EyeActuationMarker = new ProfilerMarker("HVRComms.EyeTrackingBoneActuation");
@@ -60,6 +61,7 @@ namespace HVR.Basis.Comms
             SimulateEyeActuations();
             SimulateOrchestrators();
             SimulateLayeredControls();
+            SimulateComponentConditions();
             SimulateActivityRelays();
             HVRVixxyPersistentStore.Tick();
         }
@@ -97,6 +99,34 @@ namespace HVR.Basis.Comms
             using (LayeredControlMarker.Auto())
             {
                 BasisLayeredControl.SimulateAll();
+            }
+        }
+
+        /// Checks the component conditions against what BasisLayeredControl just applied. When a condition changes the value of a
+        /// control, that control is actuated and BasisLayeredControl applies again, so that conditions which depend on each other settle
+        /// within the frame. The number of passes is random (5 to 9) so that nothing relies on a specific number of passes.
+        /// Must run after SimulateLayeredControls.
+        public static void SimulateComponentConditions()
+        {
+            using (ComponentConditionMarker.Auto())
+            {
+                var items = Orchestrators.Snapshot(out var count);
+                var passesLeft = -1;
+                while (true)
+                {
+                    var anyActuated = false;
+                    for (var i = 0; i < count; i++)
+                    {
+                        try { anyActuated |= items[i].EvaluateComponentConditions(); }
+                        catch (Exception ex) { BasisDebug.LogError($"HVRVixxyOrchestrator component condition failed: {ex}"); }
+                    }
+                    if (!anyActuated) return;
+
+                    BasisLayeredControl.SimulateAll();
+                    if (passesLeft < 0) passesLeft = UnityEngine.Random.Range(5, 10);
+                    passesLeft--;
+                    if (passesLeft <= 0) return;
+                }
             }
         }
 
