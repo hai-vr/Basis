@@ -1,5 +1,4 @@
 using System;
-using System.Globalization;
 using UnityEngine;
 
 namespace Basis.Scripts.LayeredControl
@@ -9,19 +8,18 @@ namespace Basis.Scripts.LayeredControl
     {
         /// Interpolates from below (t = 0) to above (t = 1).
         /// Values that cannot be interpolated switch from below to above at t = 0.5.
-        internal static object Interpolate(object below, object above, float t, ControlledInterpolation mode)
+        internal static LayeredValue Interpolate(in LayeredValue below, in LayeredValue above, float t, ControlledInterpolation mode)
         {
-            if (below == null || above == null) return t >= 0.5f ? above : below;
+            if (below.IsNull || above.IsNull) return t >= 0.5f ? above : below;
 
-            if (TryNumber(below, out var lower) && TryNumber(above, out var upper))
+            if (below.IsNumber && above.IsNumber)
             {
-                var mixed = lower + (upper - lower) * t;
-                switch (above)
+                var mixed = below.Number + (above.Number - below.Number) * t;
+                switch (above.Type)
                 {
-                    case float _: return (float)mixed;
-                    case double _: return mixed;
-                    default:
-                        return Convert.ChangeType(Math.Round(mixed, MidpointRounding.AwayFromZero), above.GetType(), CultureInfo.InvariantCulture);
+                    case ControlValueType.Float: return LayeredValue.Of((float)mixed);
+                    case ControlValueType.Double: return LayeredValue.Of(mixed);
+                    default: return LayeredValue.Of(Convert.ToInt32(Math.Round(mixed, MidpointRounding.AwayFromZero)));
                 }
             }
 
@@ -29,31 +27,38 @@ namespace Basis.Scripts.LayeredControl
             return t >= 0.5f ? above : below;
         }
 
+        /// Interpolate on boxed values (tests).
+        internal static object Interpolate(object below, object above, float t, ControlledInterpolation mode)
+        {
+            return Interpolate(LayeredValue.From(below), LayeredValue.From(above), t, mode).Boxed();
+        }
+
         /// Interpolates the Unity value types (same type on both sides) using mode; numbers are handled by the callers.
         /// A mode that does not apply to a type behaves as Recommended for that type.
-        internal static bool TryLerp(object a, object b, float t, ControlledInterpolation mode, out object result)
+        internal static bool TryLerp(in LayeredValue a, in LayeredValue b, float t, ControlledInterpolation mode, out LayeredValue result)
         {
-            switch (b)
+            result = default;
+            if (a.Type != b.Type) return false;
+            switch (b.Type)
             {
-                case Color cb when a is Color ca:
-                    result = LerpColor(ca, cb, t, mode);
+                case ControlValueType.Color:
+                    result = LayeredValue.Of(LerpColor(a.Color, b.Color, t, mode));
                     return true;
-                case Vector4 vb when a is Vector4 va:
-                    result = LerpVector4(va, vb, t, mode);
+                case ControlValueType.Vector4:
+                    result = LayeredValue.Of(LerpVector4(a.Vector4, b.Vector4, t, mode));
                     return true;
-                case Vector3 vb when a is Vector3 va:
-                    result = LerpVector3(va, vb, t, mode);
+                case ControlValueType.Vector3:
+                    result = LayeredValue.Of(LerpVector3(a.Vector3, b.Vector3, t, mode));
                     return true;
-                case Vector2 vb when a is Vector2 va:
-                    result = mode == ControlledInterpolation.Spherical
-                        ? (Vector2)Vector3.SlerpUnclamped(va, vb, t)
-                        : Vector2.LerpUnclamped(va, vb, t);
+                case ControlValueType.Vector2:
+                    result = LayeredValue.Of(mode == ControlledInterpolation.Spherical
+                        ? (Vector2)Vector3.SlerpUnclamped(a.Vector2, b.Vector2, t)
+                        : Vector2.LerpUnclamped(a.Vector2, b.Vector2, t));
                     return true;
-                case Quaternion qb when a is Quaternion qa:
-                    result = LerpQuaternion(qa, qb, t, mode);
+                case ControlValueType.Quaternion:
+                    result = LayeredValue.Of(LerpQuaternion(a.Quaternion, b.Quaternion, t, mode));
                     return true;
                 default:
-                    result = null;
                     return false;
             }
         }
@@ -132,24 +137,6 @@ namespace Basis.Scripts.LayeredControl
                 }
                 default: // Recommended, Spherical (OkLab does not apply)
                     return Quaternion.SlerpUnclamped(a, b, t);
-            }
-        }
-
-        internal static bool TryNumber(object value, out double number)
-        {
-            switch (value)
-            {
-                case float f: number = f; return true;
-                case double d: number = d; return true;
-                case int i: number = i; return true;
-                case long l: number = l; return true;
-                case short s: number = s; return true;
-                case byte b: number = b; return true;
-                case uint ui: number = ui; return true;
-                case ulong ul: number = ul; return true;
-                case ushort us: number = us; return true;
-                case sbyte sb: number = sb; return true;
-                default: number = 0; return false;
             }
         }
     }

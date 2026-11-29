@@ -272,6 +272,9 @@ namespace HVR.Vixxy
             _anythingNeedsUpdating = true;
         }
 
+        /// A failing condition is logged once, not on every frame (see HVRCommsUpdateDriver).
+        [System.NonSerialized] internal bool componentConditionFailureLogged;
+
         internal void RegisterComponentCondition(HVRComponentCondition componentCondition)
         {
             componentCondition.BuildPriorities();

@@ -121,7 +121,12 @@ namespace HVR.Basis.Comms
                     for (var i = 0; i < count; i++)
                     {
                         try { anyActuated |= items[i].EvaluateComponentConditions(); }
-                        catch (Exception ex) { BasisDebug.LogError($"HVRVixxyOrchestrator component condition failed: {ex}"); }
+                        catch (Exception ex)
+                        {
+                            if (items[i].componentConditionFailureLogged) continue;
+                            items[i].componentConditionFailureLogged = true;
+                            BasisDebug.LogError($"HVRVixxyOrchestrator component condition failed: {ex}", BasisDebug.LogTag.Avatar);
+                        }
                     }
                     if (!anyActuated) return;
 

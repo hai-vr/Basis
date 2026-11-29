@@ -1,5 +1,7 @@
 ﻿using System.Collections.Generic;
 using NUnit.Framework;
+using UnityEngine.TestTools.Constraints;
+using Is = UnityEngine.TestTools.Constraints.Is;
 
 namespace HVR.Basis.Comms.Tests
 {
@@ -21,6 +23,21 @@ namespace HVR.Basis.Comms.Tests
         }
 
         private HVRDowngradeStep Advance(double time) => _sut.Advance(time, addressId => _lastChange[addressId], _removed);
+
+        [Test]
+        public void It_should_not_allocate_while_waiting()
+        {
+            System.Func<int, double> lastChange = addressId => _lastChange[addressId];
+            var time = 0d;
+            // Before anything is idle, then while a downgrade is scheduled: the two states checked on nearly every frame.
+            TestDelegate advance = () => _sut.Advance(time, lastChange, _removed);
+            advance();
+            Assert.That(advance, Is.Not.AllocatingGCMemory());
+
+            time = 60;
+            advance();
+            Assert.That(advance, Is.Not.AllocatingGCMemory());
+        }
 
         [Test]
         public void It_should_increase_the_version_on_upgrade()

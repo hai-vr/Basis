@@ -346,7 +346,8 @@ namespace HVR.Basis.Comms
                         _highFrequencyBytes[2] = EncodeDeltaTime(deltaTimeSinceLastTick);
 
                         var addressIds = _highFrequencyLayout.AddressIds;
-                        for (var index = 0; index < addressIds.Count; index++)
+                        var addressCount = addressIds.Count;
+                        for (var index = 0; index < addressCount; index++)
                         {
                             var addressId = addressIds[index];
                             var holder = _addressIdToHolder[addressId];
@@ -1233,7 +1234,7 @@ namespace HVR.Basis.Comms
             {
                 foreach (var addressId in _addressIds)
                 {
-                    if (IsIdle(addressId))
+                    if (IsIdle(time, lastChangeTimeOf(addressId)))
                     {
                         _announceTime = time + ScheduleDelaySeconds;
                         break;
@@ -1245,15 +1246,20 @@ namespace HVR.Basis.Comms
             if (time < _announceTime) return HVRDowngradeStep.None;
 
             _announceTime = null;
-            var remaining = _addressIds.Where(addressId => !IsIdle(addressId)).ToList();
+            // No lambda or capturing local function here: this method runs every frame, and a capture would allocate on each call.
+            var remaining = new List<int>(_addressIds.Count);
+            foreach (var addressId in _addressIds)
+            {
+                if (!IsIdle(time, lastChangeTimeOf(addressId))) remaining.Add(addressId);
+            }
             if (remaining.Count == _addressIds.Count) return HVRDowngradeStep.None;
 
             _pendingAddressIds = remaining;
             _commitTime = time + CommitDelaySeconds;
             return HVRDowngradeStep.Announce;
-
-            bool IsIdle(int addressId) => time - lastChangeTimeOf(addressId) >= IdleSecondsBeforeDowngrade;
         }
+
+        private static bool IsIdle(double time, double lastChangeTime) => time - lastChangeTime >= IdleSecondsBeforeDowngrade;
     }
 
     internal class HVRVariableHighFrequency

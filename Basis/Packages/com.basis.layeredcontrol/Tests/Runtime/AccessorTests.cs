@@ -12,7 +12,8 @@ namespace Basis.Scripts.LayeredControl.Tests
     {
         private static void ExpectFailure(string pattern)
         {
-            LogAssert.Expect(LogType.Warning, new Regex(@"\[BasisLayeredControl\] Apply failed.*" + pattern));
+            // BasisDebug.LogWarning emits at LogType.Log (the warning colour is in the message).
+            LogAssert.Expect(LogType.Log, new Regex(@"\[BasisLayeredControl\] Apply failed.*" + pattern));
         }
 
         [Test] public void Field_Float() { Assert.IsTrue(Prop(T, 3f, F("f")).TryApply()); Near(3f, T.f); }

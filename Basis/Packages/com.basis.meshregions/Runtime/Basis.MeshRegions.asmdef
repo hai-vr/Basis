@@ -3,7 +3,9 @@
     "rootNamespace": "Basis.Scripts.MeshRegions",
     "references": [
         "BasisSDK",
-        "BasisDebug"
+        "BasisDebug",
+        "Unity.Addressables",
+        "Unity.ResourceManager"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

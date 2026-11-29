@@ -127,7 +127,7 @@ namespace HVR.Vixxy
             _context = orchestrator.Context();
 
             if (ComponentConditionNullable != null) ComponentConditionNullable.OnConditionChanged -= WhenConditionChanged;
-            ComponentConditionNullable = GetComponent<HVRComponentCondition>();
+            TryGetComponent<HVRComponentCondition>(out ComponentConditionNullable);
             if (ComponentConditionNullable != null) ComponentConditionNullable.OnConditionChanged += WhenConditionChanged;
             _isConditionOverridingThis = false;
             // The orchestrator sits inside the avatar (or is the scene's own), so this is the avatar's BasisLayeredControl.
@@ -761,7 +761,7 @@ namespace HVR.Vixxy
                 if (inactiveOpacity <= 0f) state = activation.choices[activeIndex];
                 else if (activeOpacity <= 0f) state = activation.choices[inactiveIndex];
                 else state = ActivationState(activation, inactiveIndex, activeIndex, amount01, isTwoChoices);
-                activation.Layer.Set(state, activationOpacity);
+                activation.Layer.SetValue(LayeredValue.Of(state), activationOpacity);
             }
 
             foreach (var subject in subjects)
@@ -783,7 +783,7 @@ namespace HVR.Vixxy
                     // A choice with no opacity has no value: it does not take part in the interpolation, only the other one counts.
                     if (!ResolveExistingChoices(inactiveOpacity, activeOpacity, ref from, ref to, ref amount, ref exact)) propertyOpacity = 0f;
 
-                    if (propertyOpacity <= 0f) SetLayers(property, null, 0f, true);
+                    if (propertyOpacity <= 0f) SetLayers(property, LayeredValue.Null, 0f, true);
                     else SetLayers(property, ResolveValue(property, from, to, amount, exact, _actuatedValue), propertyOpacity);
                 }
             }
@@ -867,7 +867,7 @@ namespace HVR.Vixxy
             amount01 = isExactChoice ? 0f : Mathf.InverseLerp(choices[lerpFromChoiceIndex].value, choices[lerpToChoiceIndex].value, actuatedValue);
         }
 
-        private static object ResolveValue(HVRVixxyPropertyBase property, int inactiveIndex, int activeIndex, float amount01, bool isExactChoice, float actuatedValue)
+        private static LayeredValue ResolveValue(HVRVixxyPropertyBase property, int inactiveIndex, int activeIndex, float amount01, bool isExactChoice, float actuatedValue)
         {
             return isExactChoice
                 ? property.GetValueForChoice(inactiveIndex)
@@ -900,17 +900,18 @@ namespace HVR.Vixxy
             }
         }
 
-        private void SetLayers(HVRVixxyPropertyBase property, object value, float opacity, bool transparent = false)
+        private void SetLayers(HVRVixxyPropertyBase property, in LayeredValue value, float opacity, bool transparent = false)
         {
             var components = property.FoundComponents;
             var layers = property.Layers;
             var needsCleanup = false;
-            for (var i = 0; i < components.Count; i++)
+            var count = components.Count;
+            for (var i = 0; i < count; i++)
             {
                 // Defensive check in case of external destruction.
                 if (null == components[i]) { needsCleanup = true; continue; }
                 if (transparent) layers[i].SetOpacity(0f);
-                else layers[i].Set(value, opacity);
+                else layers[i].SetValue(value, opacity);
             }
 
             if (!needsCleanup) return;

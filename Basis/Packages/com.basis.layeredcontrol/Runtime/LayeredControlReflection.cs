@@ -168,6 +168,44 @@ namespace Basis.Scripts.LayeredControl
             }
         }
 
+        /// Writes a layer value. Fields, properties, bool[] and float[] elements, blend shapes, toggles and shader properties
+        /// are written without boxing where the member can be compiled (not under IL2CPP) or needs no reflection.
+        internal static void WriteMember(object container, ControlledAccessor step, in LayeredValue value, ref StepPlan plan)
+        {
+            var p = PlanFor(ref plan, container, step);
+            switch (step.type)
+            {
+                case ControlledAccessorType.Field:
+                    if (p.access != null) p.access.SetValue(container, value);
+                    else p.field.SetValue(container, Coerce(value.Boxed(), p.valueType));
+                    break;
+                case ControlledAccessorType.Property:
+                    if (!p.property.CanWrite) throw new InvalidOperationException($"property {p.containerType.Name}.{step.name} is read-only");
+                    if (p.access != null && p.access.CanSet) p.access.SetValue(container, value);
+                    else p.property.SetValue(container, Coerce(value.Boxed(), p.valueType));
+                    break;
+                case ControlledAccessorType.Index:
+                    if (container is bool[] flags && value.Type == ControlValueType.Bool) flags[step.index] = value.Bool;
+                    else if (container is float[] floats && value.IsNumber) floats[step.index] = (float)value.Number;
+                    else WriteMember(container, step, value.Boxed(), ref plan);
+                    break;
+                case ControlledAccessorType.ShaderProperty:
+                    SetShaderValue((Material)container, p, value);
+                    break;
+                case ControlledAccessorType.BlendShape:
+                    ((SkinnedMeshRenderer)container).SetBlendShapeWeight(p.blendIndex,
+                        value.IsNumber ? (float)value.Number : (float)Coerce(value.Boxed(), typeof(float)));
+                    break;
+                case ControlledAccessorType.Toggle:
+                    SetToggleState((Component)container,
+                        value.Type == ControlValueType.Bool ? value.Bool : (bool)Coerce(value.Boxed(), typeof(bool)));
+                    break;
+                default:
+                    throw new InvalidOperationException($"unknown accessor type {step.type}");
+            }
+        }
+
+        /// Writes an object: a modified copy being stored back, or a value that has no unboxed path.
         internal static void WriteMember(object container, ControlledAccessor step, object value, ref StepPlan plan)
         {
             var p = PlanFor(ref plan, container, step);
@@ -188,7 +226,7 @@ namespace Basis.Scripts.LayeredControl
                     else p.property.SetValue(container, Coerce(value, p.valueType), new object[] { step.index });
                     break;
                 case ControlledAccessorType.ShaderProperty:
-                    SetShaderValue((Material)container, p, value);
+                    SetShaderValue((Material)container, p, LayeredValue.From(value));
                     break;
                 case ControlledAccessorType.BlendShape:
                     ((SkinnedMeshRenderer)container).SetBlendShapeWeight(p.blendIndex, (float)Coerce(value, typeof(float)));
@@ -209,6 +247,7 @@ namespace Basis.Scripts.LayeredControl
             bool CanSet { get; }
             object Get(object container);
             void Set(object container, object value);
+            void SetValue(object container, in LayeredValue value);
         }
 
         internal static class CompiledMember
@@ -286,6 +325,14 @@ namespace Basis.Scripts.LayeredControl
             {
                 _set((TTarget)container, value is TValue exact ? exact : (TValue)Coerce(value, typeof(TValue)));
             }
+
+            public void SetValue(object container, in LayeredValue value)
+            {
+                LayeredValueConverters.Ensure();
+                var read = LayeredValueAs<TValue>.Read;
+                if (read != null && read(value, out var typed)) _set((TTarget)container, typed);
+                else Set(container, value.Boxed());
+            }
         }
 #endif
 
@@ -335,27 +382,29 @@ namespace Basis.Scripts.LayeredControl
 
         internal static bool HasShaderProperty(Material material, StepPlan plan) => material != null && material.HasProperty(plan.shaderId);
 
-        internal static void SetShaderValue(Material material, StepPlan plan, object value)
+        internal static void SetShaderValue(Material material, StepPlan plan, in LayeredValue value)
         {
             if (material == null) throw new InvalidOperationException("the material is null");
             var id = plan.shaderId;
             if (!material.HasProperty(id)) throw new InvalidOperationException($"material '{material.name}' has no shader property '{plan.name}'");
-            switch (value)
+            switch (value.Type)
             {
-                case null: material.SetTexture(id, null); break;
-                case Texture texture: material.SetTexture(id, texture); break;
-                case Color color: material.SetColor(id, color); break;
-                case Vector2 v2: material.SetVector(id, v2); break;
-                case Vector3 v3: material.SetVector(id, v3); break;
-                case Vector4 v4: material.SetVector(id, v4); break;
-                case Quaternion q: material.SetVector(id, new Vector4(q.x, q.y, q.z, q.w)); break;
-                case bool flag: material.SetFloat(id, flag ? 1f : 0f); break;
-                default:
-                    if (!LayeredControlInterpolation.TryNumber(value, out var number))
-                        throw new InvalidCastException($"cannot write {value.GetType().Name} to shader property '{plan.name}'");
-                    if (plan.ShaderType(material) == UnityEngine.Rendering.ShaderPropertyType.Int) material.SetInteger(id, (int)Math.Round(number, MidpointRounding.AwayFromZero));
-                    else material.SetFloat(id, (float)number);
+                case ControlValueType.Null: material.SetTexture(id, null); break;
+                case ControlValueType.Object when value.Reference is Texture texture: material.SetTexture(id, texture); break;
+                case ControlValueType.Color: material.SetColor(id, value.Color); break;
+                case ControlValueType.Vector2: material.SetVector(id, value.Vector2); break;
+                case ControlValueType.Vector3: material.SetVector(id, value.Vector3); break;
+                case ControlValueType.Vector4:
+                case ControlValueType.Quaternion: material.SetVector(id, value.Vector4); break;
+                case ControlValueType.Bool: material.SetFloat(id, value.Bool ? 1f : 0f); break;
+                case ControlValueType.Float:
+                case ControlValueType.Double:
+                case ControlValueType.Int:
+                    if (plan.ShaderType(material) == UnityEngine.Rendering.ShaderPropertyType.Int) material.SetInteger(id, (int)Math.Round(value.Number, MidpointRounding.AwayFromZero));
+                    else material.SetFloat(id, (float)value.Number);
                     break;
+                default:
+                    throw new InvalidCastException($"cannot write {value.Boxed().GetType().Name} to shader property '{plan.name}'");
             }
         }
 

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Basis.Scripts.BasisSdk.MeshRegions;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
+using UnityEngine.AddressableAssets;
 using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
 
@@ -68,17 +69,36 @@ namespace Basis.Scripts.MeshRegions
             for (var i = Active.Count - 1; i >= 0; i--)
             {
                 var state = Active[i];
-                if (state.Selector == null)
+                try
                 {
-                    // Destroyed without OnDisable (e.g. its scene was unloaded in a way that skips it): forget it.
-                    state.TearDown();
-                    Active.RemoveAt(i);
-                    continue;
+                    if (state.Selector == null)
+                    {
+                        // Destroyed without OnDisable (e.g. its scene was unloaded in a way that skips it): forget it.
+                        Active.RemoveAt(i);
+                        state.TearDown();
+                        continue;
+                    }
+                    state.Flush();
                 }
-                try { state.Flush(); }
-                catch (Exception ex) { BasisDebug.LogError($"BasisMeshRegionSelector update failed on {state.Selector.name}: {ex}", BasisDebug.LogTag.Avatar); }
+                catch (Exception ex) { LogFailureOnce(state, ex); }
             }
-            CleanUpDestroyedKeys();
+            try { CleanUpDestroyedKeys(); }
+            catch (Exception ex)
+            {
+                if (_cleanUpFailureLogged) return;
+                _cleanUpFailureLogged = true;
+                BasisDebug.LogError($"BasisMeshRegionSystem clean up failed: {ex}", BasisDebug.LogTag.Avatar);
+            }
+        }
+
+        private static bool _cleanUpFailureLogged;
+
+        private static void LogFailureOnce(BasisMeshRegionState state, Exception ex)
+        {
+            if (state.FailureLogged) return;
+            state.FailureLogged = true;
+            var name = state.Selector != null ? state.Selector.name : "a destroyed component";
+            BasisDebug.LogError($"BasisMeshRegionSelector update failed on {name}: {ex}", BasisDebug.LogTag.Avatar);
         }
 
         private static readonly List<BasisMeshRegionSelector> Destroyed = new();
@@ -101,6 +121,8 @@ namespace Basis.Scripts.MeshRegions
         private enum Mode { Off, InPlace, OwnCopy }
 
         internal readonly BasisMeshRegionSelector Selector;
+        /// A failing component is logged once, not on every frame.
+        internal bool FailureLogged;
 
         private Mode _mode;
         private bool _unsupported;
@@ -139,14 +161,16 @@ namespace Basis.Scripts.MeshRegions
 
         private static bool IsZero(uint[] words)
         {
-            for (var i = 0; i < words.Length; i++) if (words[i] != 0) return false;
+            var count = words.Length;
+            for (var i = 0; i < count; i++) if (words[i] != 0) return false;
             return true;
         }
 
         private static bool SameWords(uint[] a, uint[] b)
         {
-            if (a.Length != b.Length) return false;
-            for (var i = 0; i < a.Length; i++) if (a[i] != b[i]) return false;
+            var count = a.Length;
+            if (count != b.Length) return false;
+            for (var i = 0; i < count; i++) if (a[i] != b[i]) return false;
             return true;
         }
 
@@ -372,6 +396,9 @@ namespace Basis.Scripts.MeshRegions
 
         private static readonly Dictionary<Mesh, MeshUse> Uses = new();
         private static readonly Dictionary<BasisMeshRegionData, SharedTriangles> Triangles = new();
+        /// The Addressables address of the compute shader (Basis Foundation Assets group).
+        internal const string ComputeAddress = "Packages/com.basis.meshregions/Runtime/Shaders/BasisMeshRegions.compute";
+
         private static ComputeShader _compute;
         private static bool _computeSearched;
 
@@ -393,9 +420,19 @@ namespace Basis.Scripts.MeshRegions
             if (!_computeSearched)
             {
                 _computeSearched = true;
-                if (SystemInfo.supportsComputeShaders) _compute = Resources.Load<ComputeShader>("BasisMeshRegions");
+                if (SystemInfo.supportsComputeShaders) _compute = LoadCompute();
             }
             return _compute;
+        }
+
+        // Loaded once, on the first component that hides something. Synchronous: the regions apply in that same frame.
+        private static ComputeShader LoadCompute()
+        {
+#if UNITY_EDITOR
+            // Outside play mode, Addressables reads the last built content, which may be missing or old. The address is the asset path.
+            if (!Application.isPlaying) return UnityEditor.AssetDatabase.LoadAssetAtPath<ComputeShader>(ComputeAddress);
+#endif
+            return Addressables.LoadAssetAsync<ComputeShader>(ComputeAddress).WaitForCompletion();
         }
 
         internal static void AddUser(Mesh mesh, BasisMeshRegionState user)

@@ -105,7 +105,7 @@ namespace Basis.Scripts.LayeredControl.Tests
         {
             var cycle = new ControlledOverride { opacity = 1f, type = ControlledOverrideType.Mix };
             cycle.items = new List<ControlledOverride> { cycle };
-            LogAssert.Expect(LogType.Warning, new Regex("Mix nested deeper"));
+            LogAssert.Expect(LogType.Log, new Regex("Mix nested deeper"));
             var control = Control(Prop(T, 0f, F("f")).With(cycle));
             Assert.AreEqual(0, control.ApplyAndCountWrites());
         }

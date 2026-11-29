@@ -29,6 +29,14 @@ namespace Basis.Scripts.LayeredControl
         [NonSerialized] private List<ControlledProperty> _dirtyScratch = new List<ControlledProperty>();
 
         private static readonly List<BasisLayeredControl> Active = new List<BasisLayeredControl>();
+        // The array SimulateAll walks, rebuilt only when Active changed: an apply may enable or disable components.
+        private static BasisLayeredControl[] _tick = Array.Empty<BasisLayeredControl>();
+        private static int _tickCount;
+        private static bool _tickDirty;
+
+        [NonSerialized] private bool _isListed;
+        [NonSerialized] private bool _applyFailureLogged;
+        [NonSerialized] private List<ControlledProperty> _swapped;
 
         /// The properties made by Register that are not authored ones (for the inspector). Not serialized.
         internal IReadOnlyList<ControlledProperty> RuntimeProperties => _runtimeProperties;
@@ -116,13 +124,31 @@ namespace Basis.Scripts.LayeredControl
         /// Applies every active BasisLayeredControl that was marked dirty. Run by the comms update driver after the Vixxy orchestrators.
         public static void SimulateAll()
         {
-            for (var i = 0; i < Active.Count; i++)
+            if (_tickDirty) RebuildTickArray();
+            var items = _tick;
+            var count = _tickCount;
+            for (var i = 0; i < count; i++)
             {
-                var layered = Active[i];
-                if (layered == null || !layered._dirty) continue;
+                var layered = items[i];
+                if (layered == null || !layered._isListed || !layered._dirty) continue;
                 try { layered.ApplyAndCountWrites(layered._dirtyAll); }
-                catch (Exception e) { Debug.LogError($"[BasisLayeredControl] apply failed: {e}"); }
+                catch (Exception e)
+                {
+                    if (layered._applyFailureLogged) continue;
+                    layered._applyFailureLogged = true;
+                    BasisDebug.LogError($"[BasisLayeredControl] apply failed on {layered.name}: {e}", BasisDebug.LogTag.Avatar);
+                }
             }
+        }
+
+        private static void RebuildTickArray()
+        {
+            var count = Active.Count;
+            if (_tick.Length < count) _tick = new BasisLayeredControl[Math.Max(count, _tick.Length * 2)];
+            else Array.Clear(_tick, 0, _tick.Length);
+            Active.CopyTo(_tick);
+            _tickCount = count;
+            _tickDirty = false;
         }
 
         /// Re-evaluates every property whose overrides (or initialValue) changed since the last run,
@@ -146,49 +172,55 @@ namespace Basis.Scripts.LayeredControl
             foreach (var property in _dirtyScratch) property.QueuedForApply = false;
 
             var written = 0;
-            List<ControlledProperty> swapped = null;
+            // Taken out of the field while in use, in case a write leads back here.
+            var swapped = _swapped ?? new List<ControlledProperty>();
+            _swapped = null;
+            swapped.Clear();
             if (everyProperty)
             {
-                ApplyList(properties, ref written, ref swapped);
-                ApplyList(_runtimeProperties, ref written, ref swapped);
+                ApplyList(properties, ref written, swapped);
+                ApplyList(_runtimeProperties, ref written, swapped);
             }
             else
             {
-                ApplyList(_dirtyScratch, ref written, ref swapped);
+                ApplyList(_dirtyScratch, ref written, swapped);
             }
             _dirtyScratch.Clear();
-            if (swapped == null) return written;
 
             // A material slot now holds a fresh copy: every other property acting on that slot's material
             // (e.g. materials[2].color) applies its current value again to the new copy.
-            foreach (var swap in swapped)
+            var swaps = swapped.Count;
+            for (var i = 0; i < swaps; i++)
             {
+                var swap = swapped[i];
                 if (!swap.TryGetMaterialSlot(out var renderer, out var slot)) continue;
                 written += ReapplyInSlot(properties, swap, renderer, slot);
                 written += ReapplyInSlot(_runtimeProperties, swap, renderer, slot);
             }
+            swapped.Clear();
+            _swapped = swapped;
             return written;
         }
 
-        private static void ApplyList(List<ControlledProperty> list, ref int written, ref List<ControlledProperty> swapped)
+        private static void ApplyList(List<ControlledProperty> list, ref int written, List<ControlledProperty> swapped)
         {
-            foreach (var property in list)
+            var count = list.Count;
+            for (var i = 0; i < count; i++)
             {
+                var property = list[i];
                 if (property == null || !property.ApplyIfChanged()) continue;
                 written++;
-                if (property.ReplacedMaterialSlot)
-                {
-                    if (swapped == null) swapped = new List<ControlledProperty>();
-                    swapped.Add(property);
-                }
+                if (property.ReplacedMaterialSlot) swapped.Add(property);
             }
         }
 
         private static int ReapplyInSlot(List<ControlledProperty> list, ControlledProperty swap, Renderer renderer, int slot)
         {
             var written = 0;
-            foreach (var property in list)
+            var count = list.Count;
+            for (var i = 0; i < count; i++)
             {
+                var property = list[i];
                 if (property == null || property == swap) continue;
                 if (!property.ActsInsideMaterialSlot(renderer, slot)) continue;
                 if (property.Reapply()) written++;
@@ -198,17 +230,28 @@ namespace Basis.Scripts.LayeredControl
 
         private void OnEnable()
         {
-            if (!Active.Contains(this)) Active.Add(this);
+            _isListed = true;
+            if (!Active.Contains(this))
+            {
+                Active.Add(this);
+                _tickDirty = true;
+            }
         }
 
         private void OnDisable()
         {
-            Active.Remove(this);
+            Unlist();
+        }
+
+        private void Unlist()
+        {
+            _isListed = false;
+            if (Active.Remove(this)) _tickDirty = true;
         }
 
         private void OnDestroy()
         {
-            Active.Remove(this);
+            Unlist();
             ReleaseAll(properties);
             ReleaseAll(_runtimeProperties);
         }

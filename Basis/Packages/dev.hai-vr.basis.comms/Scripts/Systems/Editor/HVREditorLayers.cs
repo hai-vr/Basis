@@ -139,7 +139,7 @@ namespace HVR.Basis.Comms.Editor
 
                         object ValueOf(int i)
                         {
-                            try { return property.GetValueForChoice(i); }
+                            try { return property.GetValueForChoice(i).Boxed(); }
                             catch (Exception) { return null; }
                         }
 

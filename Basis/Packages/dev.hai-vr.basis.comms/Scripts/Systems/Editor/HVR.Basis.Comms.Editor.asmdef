@@ -4,6 +4,7 @@
     "references": [
         "BasisSDK",
         "HVR.Basis.Comms",
+        "Basis.LayeredControl",
         "HVR.Basis.Comms.Networking",
         "Basis Framework"
     ],

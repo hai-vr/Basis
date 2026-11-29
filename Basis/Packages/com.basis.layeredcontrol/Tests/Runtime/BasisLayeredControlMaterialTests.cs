@@ -314,7 +314,7 @@ namespace Basis.Scripts.LayeredControl.Tests
 
         private static void ExpectRefused(string member)
         {
-            LogAssert.Expect(LogType.Warning, new Regex($@"\[BasisLayeredControl\] Apply failed.*Renderer\.{member} is not allowed"));
+            LogAssert.Expect(LogType.Log, new Regex($@"\[BasisLayeredControl\] Apply failed.*Renderer\.{member} is not allowed"));
         }
 
         [Test]

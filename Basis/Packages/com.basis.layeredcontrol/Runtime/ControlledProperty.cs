@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Reflection;
 using UnityEngine;
 
@@ -22,13 +21,15 @@ namespace Basis.Scripts.LayeredControl
         // _resolved[i] = the value produced by overrides[i..] over initialValue; _resolved[count] = initialValue.
         [NonSerialized] private bool _evaluated;
         [NonSerialized] private OverrideNode[] _layers;
-        [NonSerialized] private object[] _resolved;
-        [NonSerialized] private object _initialValue;
+        [NonSerialized] private LayeredValue[] _resolved;
+        [NonSerialized] private LayeredValue _initialValue;
         [NonSerialized] private ControlledInterpolation _evaluatedInterpolation;
         // Deepest layer whose _resolved entry is stale because a fully opaque layer above it masked a change.
         [NonSerialized] private int _staleDeepest = -1;
         [NonSerialized] private bool _hasWritten;
-        [NonSerialized] private object _written;
+        [NonSerialized] private LayeredValue _written;
+        // A failure is logged once, not on every frame that retries it (Invalidate allows it again).
+        [NonSerialized] private bool _warned;
         // Diagnostics: layers resolved and Mix lists averaged since creation (lets tests check what was skipped).
         [NonSerialized] private int _layerEvaluations;
         [NonSerialized] private int _mixEvaluations;
@@ -46,13 +47,13 @@ namespace Basis.Scripts.LayeredControl
         [NonSerialized] private LayeredControlReflection.StepPlan[] _writePlans;
 
         /// True while the owning BasisLayeredControl has this property in its list of properties to check (one entry at most).
-        internal bool QueuedForApply { get; set; }
+        [NonSerialized] internal bool QueuedForApply;
 
         internal int LayerEvaluations => _layerEvaluations;
         /// What was last written to the target (for the inspector); false if nothing was written since the last Invalidate.
         internal bool TryGetLastWritten(out object written)
         {
-            written = _written;
+            written = _written.Boxed();
             return _hasWritten;
         }
         internal int MixEvaluations => _mixEvaluations;
@@ -123,10 +124,10 @@ namespace Basis.Scripts.LayeredControl
                 last = i;
             }
             // Compared without boxing: the base value is boxed again only when it changed.
-            var initialChanged = initialValue == null ? _initialValue != null : !initialValue.EqualsBoxed(_initialValue);
+            var initialChanged = initialValue == null ? !_initialValue.IsNull : !initialValue.Matches(_initialValue);
             if (initialChanged)
             {
-                var initial = initialValue?.Get();
+                var initial = initialValue?.ToLayered() ?? LayeredValue.Null;
                 _initialValue = initial;
                 _resolved[count] = initial;
                 if (first < 0) first = count;
@@ -152,7 +153,7 @@ namespace Basis.Scripts.LayeredControl
             for (var i = from; i >= 0; i--)
             {
                 var resolved = ResolveLayer(i, _resolved[i + 1]);
-                var same = Equals(resolved, _resolved[i]);
+                var same = resolved.Equals(_resolved[i]);
                 _resolved[i] = resolved;
                 if (same && i <= first) break;
             }
@@ -165,7 +166,8 @@ namespace Basis.Scripts.LayeredControl
         {
             _evaluated = false;
             _hasWritten = false;
-            _written = null;
+            _written = default;
+            _warned = false;
         }
 
         private void Evaluate()
@@ -173,8 +175,8 @@ namespace Basis.Scripts.LayeredControl
             _evaluated = false;
             var count = overrides != null ? overrides.Count : 0;
             _layers = new OverrideNode[count];
-            _resolved = new object[count + 1];
-            _initialValue = initialValue?.Get();
+            _resolved = new LayeredValue[count + 1];
+            _initialValue = initialValue?.ToLayered() ?? LayeredValue.Null;
             _evaluatedInterpolation = interpolation;
             _resolved[count] = _initialValue;
             _staleDeepest = -1;
@@ -190,40 +192,48 @@ namespace Basis.Scripts.LayeredControl
             _evaluated = true;
         }
 
-        private object ResolveLayer(int i, object below)
+        private LayeredValue ResolveLayer(int i, in LayeredValue below)
         {
             _layerEvaluations++;
             var layer = _layers[i];
             if (layer.weight <= 0f) return below;
-            var value = Effective(layer, 0);
-            if (ReferenceEquals(value, OverrideNode.NoValue)) return below;
+            if (!TryEffective(layer, 0, out var value)) return below;
             if (layer.weight >= 1f) return value;
             return LayeredControlInterpolation.Interpolate(below, value, layer.weight, interpolation);
         }
 
         /// The value an override contributes: its value (Single) or the weighted average of its list (Mix).
-        private object Effective(OverrideNode node, int depth)
+        /// False for a Mix whose list gives nothing.
+        private bool TryEffective(OverrideNode node, int depth, out LayeredValue value)
         {
-            if (node.type == ControlledOverrideType.Single) return node.raw;
-            if (!node.dirty) return node.effective;
-            node.effective = WeightedAverage(node.children, depth);
-            node.dirty = false;
-            return node.effective;
+            if (node.type == ControlledOverrideType.Single)
+            {
+                value = node.value;
+                return true;
+            }
+            if (node.dirty)
+            {
+                node.hasEffective = TryWeightedAverage(node.children, depth, out node.effective);
+                node.dirty = false;
+            }
+            value = node.effective;
+            return node.hasEffective;
         }
 
         /// Weighted average of the items of a Mix. Weights are the items' opacities clamped to [0, 1] and
         /// normalized by their sum; if the sum is 0, the first item wins. Items of weight 0 are not evaluated.
         /// Values that cannot be averaged (e.g. strings, booleans, references) go to the heaviest item.
-        private object WeightedAverage(OverrideNode[] items, int depth)
+        private bool TryWeightedAverage(OverrideNode[] items, int depth, out LayeredValue average)
         {
             if (depth > OverrideNode.MaxMixDepth) throw new InvalidOperationException($"Mix nested deeper than {OverrideNode.MaxMixDepth} (does a Mix contain itself?)");
             _mixEvaluations++;
 
-            if (items == null || items.Length == 0) return OverrideNode.NoValue;
+            average = default;
+            if (items == null || items.Length == 0) return false;
 
             var totalWeight = 0f;
             foreach (var item in items) totalWeight += item.weight;
-            if (totalWeight <= 0f) return Effective(items[0], depth + 1);
+            if (totalWeight <= 0f) return TryEffective(items[0], depth + 1, out average);
 
             var included = 0f;
             var numeric = true;
@@ -231,16 +241,16 @@ namespace Basis.Scripts.LayeredControl
             var anyDouble = false;
             var sum = 0.0;
             var averageable = true;
-            object running = OverrideNode.NoValue;
-            object heaviest = OverrideNode.NoValue;
+            var hasRunning = false;
+            LayeredValue running = default;
+            LayeredValue heaviest = default;
             var heaviestWeight = -1f;
 
             foreach (var item in items)
             {
                 var w = item.weight;
                 if (w <= 0f) continue;
-                var v = Effective(item, depth + 1);
-                if (ReferenceEquals(v, OverrideNode.NoValue)) continue; // an empty nested Mix contributes nothing
+                if (!TryEffective(item, depth + 1, out var v)) continue; // an empty nested Mix contributes nothing
 
                 included += w;
                 if (w > heaviestWeight)
@@ -249,11 +259,11 @@ namespace Basis.Scripts.LayeredControl
                     heaviestWeight = w;
                 }
 
-                if (numeric && LayeredControlInterpolation.TryNumber(v, out var number))
+                if (numeric && v.IsNumber)
                 {
-                    sum += number * w;
-                    anyFloat |= v is float;
-                    anyDouble |= v is double;
+                    sum += v.Number * w;
+                    anyFloat |= v.Type == ControlValueType.Float;
+                    anyDouble |= v.Type == ControlValueType.Double;
                 }
                 else
                 {
@@ -263,44 +273,50 @@ namespace Basis.Scripts.LayeredControl
                 if (averageable)
                 {
                     // Running average: folding in item k with t = w_k / (w_0 + ... + w_k) gives the weighted mean.
-                    if (ReferenceEquals(running, OverrideNode.NoValue)) running = v;
+                    if (!hasRunning)
+                    {
+                        running = v;
+                        hasRunning = true;
+                    }
                     else if (LayeredControlInterpolation.TryLerp(running, v, w / included, interpolation, out var next)) running = next;
                     else averageable = false;
                 }
             }
 
-            if (included <= 0f) return OverrideNode.NoValue;
+            if (included <= 0f) return false;
             if (numeric)
             {
                 var mean = sum / included;
-                if (anyDouble) return mean;
-                if (anyFloat) return (float)mean;
-                return Convert.ChangeType(Math.Round(mean, MidpointRounding.AwayFromZero), heaviest.GetType(), CultureInfo.InvariantCulture);
+                if (anyDouble) average = LayeredValue.Of(mean);
+                else if (anyFloat) average = LayeredValue.Of((float)mean);
+                else average = LayeredValue.Of(Convert.ToInt32(Math.Round(mean, MidpointRounding.AwayFromZero)));
+                return true;
             }
-            return averageable ? running : heaviest;
+            average = averageable ? running : heaviest;
+            return true;
         }
 
-        private bool WriteIfDifferent(object value)
+        private bool WriteIfDifferent(in LayeredValue value)
         {
             if (!_hasWritten)
             {
                 // First run: we never wrote, so compare against what the component currently holds.
                 // (Not for a material slot: the slot must receive our copy, not keep the source material.)
-                if (!TryGetMaterialSlot(out _, out _) && TryReadCurrent(out var current) && Equals(current, value))
+                if (!TryGetMaterialSlot(out _, out _) && TryReadCurrent(out var current) && Equals(current, value.Boxed()))
                 {
                     _hasWritten = true;
                     _written = value;
                     return false;
                 }
             }
-            else if (Equals(value, _written))
+            else if (value.Equals(_written))
             {
                 return false;
             }
             return Write(value);
         }
 
-        private bool Write(object value)
+        private bool Write(in LayeredValue value)
         {
             if (target == null) { Warn("target is null"); return false; }
             if (accessor == null || accessor.Count == 0) { Warn("accessor is empty"); return false; }
@@ -310,7 +326,7 @@ namespace Basis.Scripts.LayeredControl
             {
                 var toWrite = value;
                 var isSlot = TryGetMaterialSlot(out _, out _);
-                if (isSlot && value is Material source)
+                if (isSlot && value.Reference is Material source)
                 {
                     // Never leave the source itself in the slot: the slot gets Unity's per-renderer instance of it.
                     if (_materialCopy == null || _materialCopySource != source)
@@ -322,7 +338,7 @@ namespace Basis.Scripts.LayeredControl
                     }
                     else
                     {
-                        SetAt(target, 0, _materialCopy);
+                        SetAt(target, 0, LayeredValue.Of(_materialCopy));
                     }
                     ReplacedMaterialSlot = true;
                 }
@@ -354,7 +370,7 @@ namespace Basis.Scripts.LayeredControl
         private Material CreateMaterialCopy(Material source)
         {
             TryGetMaterialSlot(out var renderer, out var slot);
-            SetAt(target, 0, source);
+            SetAt(target, 0, LayeredValue.Of(source));
             return accessor[0].name == "material" ? renderer.material : renderer.materials[slot];
         }
 
@@ -440,7 +456,8 @@ namespace Basis.Scripts.LayeredControl
             try
             {
                 object node = target;
-                for (var depth = 0; depth < accessor.Count; depth++)
+                var steps = accessor.Count;
+                for (var depth = 0; depth < steps; depth++)
                 {
                     if (node == null) return false;
                     node = ReadStep(node, depth);
@@ -455,7 +472,7 @@ namespace Basis.Scripts.LayeredControl
         }
         // Sets the value at accessor[depth..] inside container. Returns true if container itself was modified
         // (one of its fields, properties or elements was assigned), as opposed to an object it references.
-        private bool SetAt(object container, int depth, object value)
+        private bool SetAt(object container, int depth, in LayeredValue value)
         {
             if (container == null) throw new InvalidOperationException($"null reached at accessor {depth}");
 
@@ -484,7 +501,7 @@ namespace Basis.Scripts.LayeredControl
             return true;
         }
         /// Sets a shader property on every material slot of the renderer that has it, on the renderer's own instances.
-        private void WriteShaderOnRenderer(Renderer renderer, ControlledAccessor step, int depth, object value)
+        private void WriteShaderOnRenderer(Renderer renderer, ControlledAccessor step, int depth, in LayeredValue value)
         {
             var plan = LayeredControlReflection.PlanFor(ref WritePlan(depth), renderer, step);
             var instances = RendererInstances(renderer);
@@ -508,7 +525,8 @@ namespace Basis.Scripts.LayeredControl
             var before = renderer.sharedMaterials;
             var instances = renderer.materials;
             var ours = new bool[instances.Length];
-            for (var i = 0; i < instances.Length; i++)
+            var count = instances.Length;
+            for (var i = 0; i < count; i++)
             {
                 // Unity swapped in an instance: it did not exist before, so we are the one who has to destroy it.
                 ours[i] = i < before.Length && !ReferenceEquals(before[i], instances[i]);
@@ -523,8 +541,9 @@ namespace Basis.Scripts.LayeredControl
         {
             _scratch ??= new List<Material>();
             renderer.GetSharedMaterials(_scratch);
-            if (_scratch.Count != _instances.Length) return false;
-            for (var i = 0; i < _instances.Length; i++)
+            var count = _instances.Length;
+            if (_scratch.Count != count) return false;
+            for (var i = 0; i < count; i++)
             {
                 if (_instances[i] == null || !ReferenceEquals(_scratch[i], _instances[i])) return false;
             }
@@ -571,7 +590,9 @@ namespace Basis.Scripts.LayeredControl
 
         private void Warn(string message)
         {
-            Debug.LogWarning($"[BasisLayeredControl] Apply failed on {(target != null ? target.GetType().Name : "null")}: {message}");
+            if (_warned) return;
+            _warned = true;
+            BasisDebug.LogWarning($"[BasisLayeredControl] Apply failed on {(target != null ? target.GetType().Name : "null")}: {message}", BasisDebug.LogTag.Avatar);
         }
     }
 }

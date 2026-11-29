@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 
 namespace Basis.Scripts.LayeredControl
@@ -75,11 +74,14 @@ namespace Basis.Scripts.LayeredControl
         public int Priority => _layer != null ? _layer.registryPriority : 0;
 
         /// Sets the value (any type ControlValue supports) and the opacity (0: ignored, 1: hides everything below).
-        public void Set(object value, float opacity)
+        public void Set(object value, float opacity) => SetValue(LayeredValue.From(value), opacity);
+
+        /// Set, without boxing the value.
+        public void SetValue(in LayeredValue value, float opacity)
         {
             if (_layer == null) return;
-            if (_layer.opacity == opacity && _layer.value.EqualsBoxed(value)) return;
-            _layer.value.Assign(value);
+            if (_layer.opacity == opacity && _layer.value.Matches(value)) return;
+            _layer.value.Store(value);
             _layer.opacity = opacity;
             _owner.MarkDirty(_property);
         }
@@ -183,6 +185,49 @@ namespace Basis.Scripts.LayeredControl
             }
         }
 
+        /// The selected value, without boxing it.
+        internal LayeredValue ToLayered()
+        {
+            switch (type)
+            {
+                case ControlValueType.Float: return LayeredValue.Of(floatValue);
+                case ControlValueType.Double: return LayeredValue.Of(doubleValue);
+                case ControlValueType.Int: return LayeredValue.Of(intValue);
+                case ControlValueType.Bool: return LayeredValue.Of(boolValue);
+                case ControlValueType.String: return LayeredValue.Of(stringValue);
+                case ControlValueType.Vector2: return LayeredValue.Of(vector2Value);
+                case ControlValueType.Vector3: return LayeredValue.Of(vector3Value);
+                case ControlValueType.Vector4: return LayeredValue.Of(vector4Value);
+                case ControlValueType.Color: return LayeredValue.Of(colorValue);
+                case ControlValueType.Quaternion: return LayeredValue.Of(quaternionValue);
+                case ControlValueType.Object: return LayeredValue.Of(objectValue);
+                default: return LayeredValue.Null;
+            }
+        }
+
+        /// True if this holds the same type and value as other.
+        internal bool Matches(in LayeredValue other) => ToLayered().Equals(other);
+
+        /// Sets this ControlValue to a LayeredValue, in place.
+        internal void Store(in LayeredValue value)
+        {
+            type = value.Type;
+            switch (type)
+            {
+                case ControlValueType.Float: floatValue = (float)value.Number; break;
+                case ControlValueType.Double: doubleValue = value.Number; break;
+                case ControlValueType.Int: intValue = (int)value.Number; break;
+                case ControlValueType.Bool: boolValue = value.Bool; break;
+                case ControlValueType.String: stringValue = (string)value.Reference; break;
+                case ControlValueType.Vector2: vector2Value = value.Vector2; break;
+                case ControlValueType.Vector3: vector3Value = value.Vector3; break;
+                case ControlValueType.Vector4: vector4Value = value.Vector4; break;
+                case ControlValueType.Color: colorValue = value.Color; break;
+                case ControlValueType.Quaternion: quaternionValue = value.Quaternion; break;
+                case ControlValueType.Object: objectValue = (UnityEngine.Object)value.Reference; break;
+            }
+        }
+
         /// Builds a ControlValue from a boxed supported value (float, double, int, bool, string, Vector2/3/4, Color, Quaternion,
         /// UnityEngine.Object, enum as its int); null gives the Null type.
         public static ControlValue From(object value)
@@ -247,22 +292,18 @@ namespace Basis.Scripts.LayeredControl
 
     /// Snapshot of one ControlledOverride. For a Mix, children mirror the nested list
     /// and effective caches its weighted average until something relevant inside changes.
-    // Statics are immutable (the NoValue marker): nothing to reset between play sessions.
-    [NoAutoStaticsCleanup]
     internal sealed class OverrideNode
     {
         public float weight = float.NaN; // clamped opacity (layer) or weight (inside a Mix); NaN = never synced
         public ControlledOverrideType type;
-        public object raw;
+        public LayeredValue value;               // Single: the value
+        public IList<ControlledOverride> items;  // Mix: the list
         public OverrideNode[] children;
         public bool dirty = true;
-        public object effective;
+        public LayeredValue effective;           // Mix: the cached average
+        public bool hasEffective;                // Mix: false if the list gives nothing (the layer then lets the value below through)
 
         public const int MaxMixDepth = 32;
-
-        /// Result of a Mix whose list is empty (or not a list): the layer then lets the value below through.
-        private sealed class NoValueMarker { }
-        public static readonly object NoValue = new NoValueMarker();
 
         /// Copies o into node without computing anything. Returns true if node's value may have changed;
         /// weightChanged tells whether its (clamped) opacity changed. A Mix becomes dirty only when a change
@@ -276,14 +317,6 @@ namespace Basis.Scripts.LayeredControl
             weight = newWeight;
 
             var newType = o != null ? o.type : ControlledOverrideType.Single;
-            // A Single value that equals the stored one keeps the stored box: nothing is allocated for a value that did not change.
-            object newRaw;
-            var sameRaw = false;
-            if (o == null) newRaw = null;
-            else if (o.type != ControlledOverrideType.Single) newRaw = o.items;
-            else if (o.value == null) newRaw = null;
-            else if (raw != null && o.value.EqualsBoxed(raw)) { newRaw = raw; sameRaw = true; }
-            else newRaw = o.value.Get();
             var valueChanged = false;
             if (newType != type)
             {
@@ -294,17 +327,18 @@ namespace Basis.Scripts.LayeredControl
 
             if (newType == ControlledOverrideType.Single)
             {
-                if (!sameRaw && !Equals(newRaw, raw)) valueChanged = true;
-                raw = newRaw;
-                effective = newRaw;
+                var newValue = o?.value != null ? o.value.ToLayered() : LayeredValue.Null;
+                if (!newValue.Equals(value)) valueChanged = true;
+                value = newValue;
+                items = null;
                 dirty = false;
                 return valueChanged;
             }
 
-            if (!ReferenceEquals(newRaw, raw)) valueChanged = true;
-            raw = newRaw;
+            var newItems = (IList<ControlledOverride>)o.items;
+            if (!ReferenceEquals(newItems, items)) valueChanged = true;
+            items = newItems;
 
-            var items = newRaw as IList<ControlledOverride>;
             var count = items != null ? items.Count : 0;
             if (children == null || children.Length != count)
             {

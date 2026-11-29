@@ -101,14 +101,14 @@ namespace Basis.Scripts.LayeredControl.Tests
         public void BlendShape_UnknownName_Warns()
         {
             var smr = NewSkinned();
-            LogAssert.Expect(LogType.Warning, new Regex(@"\[BasisLayeredControl\] Apply failed.*no blend shape 'Nope'"));
+            LogAssert.Expect(LogType.Log, new Regex(@"\[BasisLayeredControl\] Apply failed.*no blend shape 'Nope'"));
             Assert.AreEqual(0, Control(Prop(smr, 1f, B("Nope"))).ApplyAndCountWrites());
         }
 
         [Test]
         public void BlendShape_OnAnotherComponent_Warns()
         {
-            LogAssert.Expect(LogType.Warning, new Regex(@"\[BasisLayeredControl\] Apply failed.*needs a SkinnedMeshRenderer"));
+            LogAssert.Expect(LogType.Log, new Regex(@"\[BasisLayeredControl\] Apply failed.*needs a SkinnedMeshRenderer"));
             Assert.AreEqual(0, Control(Prop(T, 1f, B("Smile"))).ApplyAndCountWrites());
         }
 
@@ -288,7 +288,7 @@ namespace Basis.Scripts.LayeredControl.Tests
         public void ShaderProperty_Missing_Warns()
         {
             SetUpRenderer();
-            LogAssert.Expect(LogType.Warning, new Regex(@"\[BasisLayeredControl\] Apply failed.*no material of renderer .* has shader property '_Nope'"));
+            LogAssert.Expect(LogType.Log, new Regex(@"\[BasisLayeredControl\] Apply failed.*no material of renderer .* has shader property '_Nope'"));
             Assert.AreEqual(0, Control(Prop(_renderer, 1f, S("_Nope"))).ApplyAndCountWrites());
         }
 

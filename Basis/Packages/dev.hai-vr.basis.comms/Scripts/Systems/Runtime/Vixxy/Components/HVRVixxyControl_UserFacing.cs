@@ -239,9 +239,9 @@ namespace HVR.Vixxy
             SwapOpacities(indexA, indexB);
         }
 
-        public override object GetValueForChoice(int choice)
+        public override LayeredValue GetValueForChoice(int choice)
         {
-            return choices[choice];
+            return LayeredValue.From(choices[choice]);
         }
 
         public override List<Object> ListAssets()
@@ -366,8 +366,8 @@ namespace HVR.Vixxy
         public virtual void PruneArrays(int actualNumberOfChoices) {}
         public virtual void RemoveChoiceAtIndex(int choiceIndex) {}
         public virtual void SwapChoiceIndices(int indexA, int indexB) {}
-        public virtual object CalculateLerpValue(float active01, int inactiveIndex, int activeIndex, float absoluteValue) { throw new NotImplementedException(); }
-        public virtual object GetValueForChoice(int choice) { throw new NotImplementedException(); }
+        public virtual LayeredValue CalculateLerpValue(float active01, int inactiveIndex, int activeIndex, float absoluteValue) { throw new NotImplementedException(); }
+        public virtual LayeredValue GetValueForChoice(int choice) { throw new NotImplementedException(); }
         public virtual List<Object> ListAssets() { return new List<Object>(); }
     }
 
@@ -388,18 +388,18 @@ namespace HVR.Vixxy
     [Serializable]
     public class HVRVixxyPropertyFloat : HVRVixxyProperty<float>
     {
-        public override object CalculateLerpValue(float active01, int inactiveIndex, int activeIndex, float absoluteValue)
+        public override LayeredValue CalculateLerpValue(float active01, int inactiveIndex, int activeIndex, float absoluteValue)
         {
-            return Mathf.Lerp(choices[inactiveIndex], choices[activeIndex], active01);
+            return LayeredValue.Of(Mathf.Lerp(choices[inactiveIndex], choices[activeIndex], active01));
         }
     }
 
     [Serializable]
     public class HVRVixxyPropertyInt : HVRVixxyProperty<int>
     {
-        public override object CalculateLerpValue(float active01, int inactiveIndex, int activeIndex, float absoluteValue)
+        public override LayeredValue CalculateLerpValue(float active01, int inactiveIndex, int activeIndex, float absoluteValue)
         {
-            return Mathf.RoundToInt(Mathf.Lerp(choices[inactiveIndex], choices[activeIndex], active01));
+            return LayeredValue.Of(Mathf.RoundToInt(Mathf.Lerp(choices[inactiveIndex], choices[activeIndex], active01)));
         }
     }
 
@@ -408,19 +408,19 @@ namespace HVR.Vixxy
     {
         public HVRVixxyPropertyVector4Interpolation interpolation;
 
-        public override object CalculateLerpValue(float active01, int inactiveIndex, int activeIndex, float absoluteValue)
+        public override LayeredValue CalculateLerpValue(float active01, int inactiveIndex, int activeIndex, float absoluteValue)
         {
             switch (interpolation)
             {
                 case HVRVixxyPropertyVector4Interpolation.Regular:
                 {
-                    return Vector4.Lerp(choices[inactiveIndex], choices[activeIndex], active01);
+                    return LayeredValue.Of(Vector4.Lerp(choices[inactiveIndex], choices[activeIndex], active01));
                 }
                 case HVRVixxyPropertyVector4Interpolation.VectorXYZSpherical:
                 {
                     var vector3 = Vector3.Slerp(choices[inactiveIndex], choices[activeIndex], active01);
                     var w = Mathf.Lerp(choices[inactiveIndex].w, choices[activeIndex].w, active01);
-                    return new Vector4(vector3.x, vector3.y, vector3.z, w);
+                    return LayeredValue.Of(new Vector4(vector3.x, vector3.y, vector3.z, w));
                 }
                 default: throw new ArgumentOutOfRangeException();
             }
@@ -432,14 +432,14 @@ namespace HVR.Vixxy
     {
         public HVRVixxyPropertyVector3Interpolation interpolation;
 
-        public override object CalculateLerpValue(float active01, int inactiveIndex, int activeIndex, float absoluteValue)
+        public override LayeredValue CalculateLerpValue(float active01, int inactiveIndex, int activeIndex, float absoluteValue)
         {
-            return interpolation switch
+            return LayeredValue.Of(interpolation switch
             {
                 HVRVixxyPropertyVector3Interpolation.Regular => Vector3.Lerp(choices[inactiveIndex], choices[activeIndex], active01),
                 HVRVixxyPropertyVector3Interpolation.Spherical => Vector3.Slerp(choices[inactiveIndex], choices[activeIndex], active01),
                 _ => throw new ArgumentOutOfRangeException()
-            };
+            });
         }
     }
 
@@ -448,9 +448,9 @@ namespace HVR.Vixxy
     {
         public float threshold;
 
-        public override object CalculateLerpValue(float active01, int inactiveIndex, int activeIndex, float absoluteValue)
+        public override LayeredValue CalculateLerpValue(float active01, int inactiveIndex, int activeIndex, float absoluteValue)
         {
-            return ApplyThresholdFunction(active01, inactiveIndex, activeIndex, threshold);
+            return LayeredValue.From(ApplyThresholdFunction(active01, inactiveIndex, activeIndex, threshold));
         }
     }
 
@@ -459,9 +459,9 @@ namespace HVR.Vixxy
     {
         public float threshold;
 
-        public override object CalculateLerpValue(float active01, int inactiveIndex, int activeIndex, float absoluteValue)
+        public override LayeredValue CalculateLerpValue(float active01, int inactiveIndex, int activeIndex, float absoluteValue)
         {
-            return ApplyThresholdFunction(active01, inactiveIndex, activeIndex, threshold);
+            return LayeredValue.From(ApplyThresholdFunction(active01, inactiveIndex, activeIndex, threshold));
         }
     }
 
@@ -470,9 +470,9 @@ namespace HVR.Vixxy
     {
         public float threshold;
 
-        public override object CalculateLerpValue(float active01, int inactiveIndex, int activeIndex, float absoluteValue)
+        public override LayeredValue CalculateLerpValue(float active01, int inactiveIndex, int activeIndex, float absoluteValue)
         {
-            return ApplyThresholdFunction(active01, inactiveIndex, activeIndex, threshold);
+            return LayeredValue.From(ApplyThresholdFunction(active01, inactiveIndex, activeIndex, threshold));
         }
     }
 
@@ -481,11 +481,11 @@ namespace HVR.Vixxy
     {
         public HVRVixxyPropertyColorInterpolation interpolation;
 
-        public override object CalculateLerpValue(float active01, int inactiveIndex, int activeIndex, float absoluteValue)
+        public override LayeredValue CalculateLerpValue(float active01, int inactiveIndex, int activeIndex, float absoluteValue)
         {
-            return interpolation == HVRVixxyPropertyColorInterpolation.Oklab
+            return LayeredValue.Of(interpolation == HVRVixxyPropertyColorInterpolation.Oklab
                 ? HVR_VixxyUtil.OklabLerp(choices[inactiveIndex], choices[activeIndex], active01)
-                : Color.Lerp(choices[inactiveIndex], choices[activeIndex], active01);
+                : Color.Lerp(choices[inactiveIndex], choices[activeIndex], active01));
         }
     }
 
@@ -497,7 +497,7 @@ namespace HVR.Vixxy
     {
         public HVRVixxyPropertyColorHDRInterpolation interpolation;
 
-        public override object CalculateLerpValue(float active01, int inactiveIndex, int activeIndex, float absoluteValue)
+        public override LayeredValue CalculateLerpValue(float active01, int inactiveIndex, int activeIndex, float absoluteValue)
         {
             var fromHDR = choices[inactiveIndex];
             var toHDR = choices[activeIndex];
@@ -506,7 +506,7 @@ namespace HVR.Vixxy
             {
                 if (HVR_VixxyUtil.IsBelowHDR(fromHDR) && HVR_VixxyUtil.IsBelowHDR(toHDR))
                 {
-                    return HVR_VixxyUtil.OklabLerp(fromHDR, toHDR, active01);
+                    return LayeredValue.Of(HVR_VixxyUtil.OklabLerp(fromHDR, toHDR, active01));
                 }
                 else
                 {
@@ -518,7 +518,7 @@ namespace HVR.Vixxy
                 }
             }
 
-            return Color.Lerp(fromHDR, toHDR, active01);
+            return LayeredValue.Of(Color.Lerp(fromHDR, toHDR, active01));
         }
     }
 
@@ -527,9 +527,9 @@ namespace HVR.Vixxy
     {
         public float threshold;
 
-        public override object CalculateLerpValue(float active01, int inactiveIndex, int activeIndex, float absoluteValue)
+        public override LayeredValue CalculateLerpValue(float active01, int inactiveIndex, int activeIndex, float absoluteValue)
         {
-            return ApplyThresholdFunction(active01, inactiveIndex, activeIndex, threshold);
+            return LayeredValue.From(ApplyThresholdFunction(active01, inactiveIndex, activeIndex, threshold));
         }
     }
 
@@ -542,12 +542,12 @@ namespace HVR.Vixxy
         [NonSerialized] private Quaternion _a = Quaternion.identity;
         [NonSerialized] private Quaternion _b = Quaternion.identity;
 
-        public override object GetValueForChoice(int choice)
+        public override LayeredValue GetValueForChoice(int choice)
         {
-            return Quaternion.Euler(choices[choice]);
+            return LayeredValue.Of(Quaternion.Euler(choices[choice]));
         }
 
-        public override object CalculateLerpValue(float active01, int inactiveIndex, int activeIndex, float absoluteValue)
+        public override LayeredValue CalculateLerpValue(float active01, int inactiveIndex, int activeIndex, float absoluteValue)
         {
             if (interpolation == HVRVixxyPropertyQuaternionInterpolation.Spherical)
             {
@@ -556,12 +556,12 @@ namespace HVR.Vixxy
                     _a = Quaternion.Euler(choices[inactiveIndex]);
                     _b = Quaternion.Euler(choices[activeIndex]);
                 }
-                return Quaternion.Slerp(_a, _b, active01);
+                return LayeredValue.Of(Quaternion.Slerp(_a, _b, active01));
             }
             else // Euler
             {
                 // https://docs.unity3d.com/6000.4/Documentation/Manual/AnimationRotate.html#:~:text=if%20the%20rotation%20is%20greater%20than%20360%20degrees%2C%20the%20GameObject%20rotates%20fully
-                return Quaternion.Euler(Vector3.Lerp(choices[inactiveIndex], choices[activeIndex], active01));
+                return LayeredValue.Of(Quaternion.Euler(Vector3.Lerp(choices[inactiveIndex], choices[activeIndex], active01)));
             }
         }
     }
@@ -571,11 +571,11 @@ namespace HVR.Vixxy
     {
         public float threshold;
 
-        public override object CalculateLerpValue(float active01, int inactiveIndex, int activeIndex, float absoluteValue)
+        public override LayeredValue CalculateLerpValue(float active01, int inactiveIndex, int activeIndex, float absoluteValue)
         {
             var result = ApplyThresholdFunction(active01, inactiveIndex, activeIndex, threshold);
 
-            return result != null ? string.Format(CultureInfo.InvariantCulture, result, absoluteValue, absoluteValue * 100f, active01) : null;
+            return LayeredValue.Of(result != null ? string.Format(CultureInfo.InvariantCulture, result, absoluteValue, absoluteValue * 100f, active01) : null);
         }
     }
 
