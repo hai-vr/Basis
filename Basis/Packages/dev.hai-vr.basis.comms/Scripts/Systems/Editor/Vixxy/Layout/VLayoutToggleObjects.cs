@@ -9,6 +9,8 @@ namespace HVR.Vixxy.Editor
     internal class VLayoutToggleObjects
     {
         private const float CheckWidth = 18f;
+        // Compared by name, so that Vixxy does not depend on the JiggleRig package.
+        private const string JiggleRigTypeName = "GatorDragonGames.JigglePhysics.JiggleRig";
 
         private readonly HVRVixxyControl my;
         private readonly SerializedObject serializedObject;
@@ -169,6 +171,7 @@ namespace HVR.Vixxy.Editor
             {
                 var newComponent = evt.newValue as Component;
                 if (newComponent == null) return;
+                newComponent = PreferredTargetOf(newComponent);
 
                 var sp = serializedObject.FindProperty(activationsPath);
                 var newIndex = sp.arraySize;
@@ -189,6 +192,18 @@ namespace HVR.Vixxy.Editor
             });
             addRow.Add(addField);
             root.Add(addRow);
+        }
+
+        /// Prioritize JiggleRig toggles.
+        private static Component PreferredTargetOf(Component added)
+        {
+            if (added is not Transform) return added;
+
+            foreach (var component in added.GetComponents<Component>())
+            {
+                if (component != null && component.GetType().FullName == JiggleRigTypeName) return component;
+            }
+            return added;
         }
     }
 }
