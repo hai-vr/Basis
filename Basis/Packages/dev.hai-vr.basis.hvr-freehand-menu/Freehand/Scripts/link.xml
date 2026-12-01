@@ -1,7 +1,7 @@
 <!-- Keeps the public API of the Freehand menu in player builds. Props call it through Cilbox (by reflection), and
      the client itself never calls most of it (FreehandIconRef.FromName, PumpEvents, ...), so managed code
      stripping removed those members and Cilbox failed with "Could not find reference to". Keep in step with the
-     HVR.Freehand entries of the Cilbox whitelist (CilboxPropBasis.cs). The internals are not listed. -->
+     HVR.Freehand types marked [BasisCilboxAllow] (BasisFreehandMenuShim.cs). The internals are not listed. -->
 <linker>
     <assembly fullname="HVR.Freehand">
         <type fullname="HVR.Freehand.BasisFreehandMenuShim" preserve="all"/>

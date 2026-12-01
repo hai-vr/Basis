@@ -10,6 +10,7 @@
 // Open questions (see the end of the file).
 using System;
 using System.Collections.Generic;
+using Basis.Scripts.BasisSdk.Cilbox;
 using HVR.Freehand.Internal;
 using UnityEngine;
 
@@ -18,6 +19,7 @@ namespace HVR.Freehand
     /// <summary>Behaviour and visibility of a <see cref="FreehandItem"/>. Combine with <c>|</c>.</summary>
     /// <remarks>Events are not asked for with flags: add a listener to the item (<see cref="FreehandItem.OnPress"/> and the others).</remarks>
     [Flags]
+    [BasisCilboxAllow(BasisCilboxBoxes.World | BasisCilboxBoxes.Prop)]
     public enum FreehandItemFlags
     {
         /// <summary>No flag.</summary>
@@ -53,6 +55,7 @@ namespace HVR.Freehand
 
     /// <summary>Flags of a root menu or a sub-menu. Combine with <c>|</c>.</summary>
     [Flags]
+    [BasisCilboxAllow(BasisCilboxBoxes.World | BasisCilboxBoxes.Prop)]
     public enum FreehandMenuFlags
     {
         /// <summary>No flag.</summary>
@@ -63,6 +66,7 @@ namespace HVR.Freehand
 
     /// <summary>Where a menu's items go relative to &lt; Back.</summary>
     /// <remarks><see cref="FreehandPositionHint.Up"/> only affects the <see cref="FreehandLayout.Vertical"/> and <see cref="FreehandLayout.Settings"/> layouts; the other layouts ignore it.</remarks>
+    [BasisCilboxAllow(BasisCilboxBoxes.World | BasisCilboxBoxes.Prop)]
     public enum FreehandPositionHint
     {
         /// <summary>The usual place.</summary>
@@ -72,6 +76,7 @@ namespace HVR.Freehand
     }
 
     /// <summary>How the items of a <see cref="FreehandMenu"/> are arranged.</summary>
+    [BasisCilboxAllow(BasisCilboxBoxes.World | BasisCilboxBoxes.Prop)]
     public enum FreehandLayout
     {
         /// <summary>A column under &lt; Back. This is the default.</summary>
@@ -92,6 +97,7 @@ namespace HVR.Freehand
 
     // The list an item belongs to in the "updown" and "sides" layouts (exclusive, so not a flag).
     /// <summary>A hand of the player.</summary>
+    [BasisCilboxAllow(BasisCilboxBoxes.World | BasisCilboxBoxes.Prop)]
     public enum FreehandHand
     {
         /// <summary>The left hand (VR).</summary>
@@ -104,6 +110,7 @@ namespace HVR.Freehand
 
     /// <summary>What happened to an item of the menu.</summary>
     /// <remarks>Only the events that the item has a listener for are raised: <see cref="FreehandItem.OnPress"/>, <see cref="FreehandItem.OnRelease"/>, <see cref="FreehandItem.OnHoverStart"/>, <see cref="FreehandItem.OnHoverEnd"/>.</remarks>
+    [BasisCilboxAllow(BasisCilboxBoxes.World | BasisCilboxBoxes.Prop)]
     public enum FreehandInteractionEventType
     {
         /// <summary>The item was clicked: trigger / left mouse button, or the hold-and-release of the thumbstick (R on desktop). Items that open a sub-menu too. Never for <see cref="FreehandItemFlags.Unclickable"/> items.</summary>
@@ -117,6 +124,7 @@ namespace HVR.Freehand
     }
 
     /// <summary>An interaction with an item of the prop's menu, given to the item's listeners by <see cref="BasisFreehandMenuShim.PumpEvents"/>.</summary>
+    [BasisCilboxAllow(BasisCilboxBoxes.World | BasisCilboxBoxes.Prop, AllFields = true)]
     public struct FreehandInteractionEvent
     {
         /// <summary>The <see cref="FreehandItem.Id"/> of the item.</summary>
@@ -128,6 +136,7 @@ namespace HVR.Freehand
     }
 
     /// <summary>The list an item belongs to in the <see cref="FreehandLayout.RadialUpDown"/> and <see cref="FreehandLayout.CenterAndSides"/> layouts (exclusive, so not a flag).</summary>
+    [BasisCilboxAllow(BasisCilboxBoxes.World | BasisCilboxBoxes.Prop)]
     public enum FreehandItemList
     {
         /// <summary>No list chosen.</summary>
@@ -145,6 +154,7 @@ namespace HVR.Freehand
     /// <summary>An icon of an item: a Google Fonts Material Icons identifier, or a Material Icons code point.</summary>
     /// <remarks>The default value means no icon. An unknown name shows no icon (and is logged once). Icons do not count in the 256 characters limit.</remarks>
     /// <example><code>item.Icon = FreehandIconRef.FromName("settings");</code></example>
+    [BasisCilboxAllow(BasisCilboxBoxes.World | BasisCilboxBoxes.Prop)]
     public struct FreehandIconRef
     {
         internal string Name;
@@ -161,6 +171,7 @@ namespace HVR.Freehand
 
     /// <summary>One item of a menu.</summary>
     /// <remarks>Only <see cref="Id"/> is required (it is the constructor argument); everything else is optional. The label text itself comes from <see cref="BasisFreehandMenuShim.AddLocalization(string, Dictionary{string, string})"/>.</remarks>
+    [BasisCilboxAllow(BasisCilboxBoxes.World | BasisCilboxBoxes.Prop, AllFields = true)]
     public class FreehandItem
     {
         /// <summary>Identifies the item within the prop's menus: it is what events carry and what the <c>Set*</c> functions address. For an item with a <see cref="Submenu"/>, it is also the id of that sub-menu. Unique within the prop's menus, never empty.</summary>
@@ -236,6 +247,7 @@ namespace HVR.Freehand
 
     /// <summary>A menu: the root menu of a prop (held by a <see cref="FreehandRootMenu"/>) or a sub-menu (held by <see cref="FreehandItem.Submenu"/>).</summary>
     /// <remarks>A sub-menu is identified, and titled, by the item that opens it: the item's <see cref="FreehandItem.Id"/> and label.</remarks>
+    [BasisCilboxAllow(BasisCilboxBoxes.World | BasisCilboxBoxes.Prop, AllFields = true)]
     public class FreehandMenu
     {
         /// <summary>Optional. How the items are arranged. Default <see cref="FreehandLayout.Vertical"/>.</summary>
@@ -249,6 +261,7 @@ namespace HVR.Freehand
     }
 
     /// <summary>The root of a prop, given to <see cref="BasisFreehandMenuShim.AddRoot"/>: its <see cref="FreehandMenu"/>, with what only a root has.</summary>
+    [BasisCilboxAllow(BasisCilboxBoxes.World | BasisCilboxBoxes.Prop, AllFields = true)]
     public class FreehandRootMenu
     {
         /// <summary>A fixed UUID of the prop, never changed between versions, not empty and not the Nil UUID. With <see cref="Id"/>, it identifies the bookmarks.</summary>
@@ -343,6 +356,7 @@ namespace HVR.Freehand
 
     /// <summary>How a prop gives its menus to the Freehand menu, and receives what the player does with them.</summary>
     /// <remarks>Create one, give the menus with <see cref="AddRoot"/>, add the texts with <see cref="AddLocalization(string, Dictionary{string, string})"/>, call <see cref="PumpEvents"/> every frame and <see cref="Stop"/> when the prop goes away. Main thread only. See SHIM.md at the root of the package.</remarks>
+    [BasisCilboxAllow(BasisCilboxBoxes.World | BasisCilboxBoxes.Prop)]
     public class BasisFreehandMenuShim
     {
         private const int QueueSize = 64;

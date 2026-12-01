@@ -2,7 +2,7 @@
 
 A menu to control avatars, props, and settings and actions.
 
-Scripts written using Cilbox can use `HVR.Freehand.BasisFreehandMenuShim` to create custom menus.
+Cilbox scripts in props and worlds can use `HVR.Freehand.BasisFreehandMenuShim` to create custom menus (not scripts in avatars).
 
 For more information, open [SHIM.md](SHIM.md).
 

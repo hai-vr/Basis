@@ -1,8 +1,8 @@
 # Freehand shim API
 
 Using the Freehand Menu Shim, you can create custom menus that can be accessed through the Freehand menu.
-- Cilbox scripts inside avatars will end up in the *Avatar* sub-menu.
-- Cilbox scripts inside worlds and prop will end up in the *Prop* sub-menu.
+- Only Cilbox scripts inside props and worlds can use the shim. Avatar scripts are not allowed to.
+- The menus of both end up in the *Prop* sub-menu: for the Freehand menu, a world that creates menu items counts as a prop.
 
 In general, this is how it goes:
 - Instantiate the `BasisFreehandMenuShim`.
