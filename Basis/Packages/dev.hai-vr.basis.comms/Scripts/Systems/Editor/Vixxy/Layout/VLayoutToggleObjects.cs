@@ -50,7 +50,7 @@ namespace HVR.Vixxy.Editor
             header.Add(new Label(HVRVixxyLocalizationPhrase.AffectTheseObjectsLabel));
             root.Add(header);
 
-            DisplayActivations(root, serializedObject.FindProperty(nameof(HVRVixxyControl.activations)), false);
+            DisplayActivations(root, serializedObject.FindProperty(nameof(HVRVixxyControl.activations)), true);
             root.Add(VUI.Space());
 
             return root;
