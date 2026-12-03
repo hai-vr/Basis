@@ -154,12 +154,13 @@ namespace HVR.Basis.NDMF.ModularAvatar.Tests
             Assert.AreEqual("Outfits", a.GetComponent<HVRVixxyMenuItem>().title, "items of one sub-menu: the row is titled by the sub-menu");
         }
 
-        [Test]
-        public void SubMenu_BecomesAMenuItemWithNoControl()
+        [TestCase(SubmenuSource.Children)]
+        [TestCase(SubmenuSource.MenuAsset)]
+        public void SubMenu_BecomesAMenuItemWithNoControl(SubmenuSource source)
         {
             var avatar = _f.Avatar();
             var menu = MAFixture.Child(avatar, "Accessories");
-            MAFixture.Toggle(menu, type: PortableControlType.SubMenu);
+            MAFixture.Toggle(menu, type: PortableControlType.SubMenu).MenuSource = source;
 
             Convert(avatar);
 

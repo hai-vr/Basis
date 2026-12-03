@@ -182,8 +182,8 @@ namespace HVR.Basis.NDMF.ModularAvatar
                     case PortableControlType.SubMenu:
                     {
                         // Vixxy convention: a menu item with no control is a sub-menu; its items are its children.
-                        if (mami.MenuSource != SubmenuSource.Children) break;
-                        if (mami.menuSource_otherObjectChildren != null && mami.menuSource_otherObjectChildren != mami.gameObject)
+                        // Also for the "Menu Asset" source: a VRChat menu asset has no equivalent on Basis, but the sub-menu stays.
+                        if (mami.MenuSource == SubmenuSource.Children && mami.menuSource_otherObjectChildren != null && mami.menuSource_otherObjectChildren != mami.gameObject)
                         {
                             report.Warn("submenu-other-object", $"The sub-menu \"{TitleOf(mami)}\" takes its items from another object; on Basis, a sub-menu holds its own children only.", mami);
                         }
