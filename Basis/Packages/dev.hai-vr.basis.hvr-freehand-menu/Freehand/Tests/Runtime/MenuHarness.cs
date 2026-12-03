@@ -368,6 +368,8 @@ namespace HVR.Freehand.Tests
         }
 
         // The trigger (desktop: the left mouse button) pressed and let go over what is hovered.
+        public void HoldTrigger(bool down, int h = Right) { Controller(h).Trigger = down ? 1f : 0f; }
+
         public IEnumerator Click(int h = Right)
         {
             if (Desktop) Input.MouseLeft = true; else Controller(h).Trigger = 1f;

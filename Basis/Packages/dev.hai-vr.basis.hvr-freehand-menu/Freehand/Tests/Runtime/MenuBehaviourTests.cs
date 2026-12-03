@@ -1069,7 +1069,7 @@ namespace HVR.Freehand.Tests
         {
             MenuHarness.TestRootMenu root = new MenuHarness.TestRootMenu("slider-root", "root") { Layout = FreehandLayout.Settings };
             FreehandItem item = new FreehandItem("v") { Slider = new FreehandSlider(0f, 2f, 1f) };
-            item.OnValueChanged += e => values.Add(e.Value);
+            item.Slider.OnValueChanged += e => values.Add(e.Value);
             root.Items.Add(item);
             return _m.AddProp(Uuid, root, PropTexts());
         }
@@ -1110,6 +1110,47 @@ namespace HVR.Freehand.Tests
             shim.SetValueRaw("", "v", "0.5 m");
             yield return _m.Settle();
             Assert.IsNotNull(_m.FindLabel(R, "0.5 m"), "the prop's own value text" + Shown());
+        }
+
+        [UnityTest]
+        public IEnumerator Vr_PropSlider_EventsFollowTheApplyMode()
+        {
+            yield return Start(false);
+            List<string> log = new List<string>();
+            MenuHarness.TestRootMenu root = new MenuHarness.TestRootMenu("slider-root", "root") { Layout = FreehandLayout.Settings };
+            foreach (string id in new[] { "r", "w" })
+            {
+                FreehandItem item = new FreehandItem(id) { Slider = new FreehandSlider(0f, 2f, 1f) { ApplyMode = id == "w" ? FreehandSliderApplyMode.WhileDragging : FreehandSliderApplyMode.OnRelease } };
+                item.Slider.OnDragBegan += e => log.Add("began");
+                item.Slider.OnValueDragged += e => log.Add("dragged " + e.Value);
+                item.Slider.OnValueChanged += e => log.Add("changed " + e.Value);
+                item.Slider.OnDragEnded += e => log.Add("ended");
+                root.Items.Add(item);
+            }
+            BasisFreehandMenuShim shim = _m.AddProp(Uuid, root, PropTexts());
+            yield return _m.Open(R);
+            yield return OpenProp();
+            for (int i = 0; i < 2; i++)
+            {
+                yield return _m.ClickSlot(i);
+                log.Clear();
+                shim.PumpEvents();
+                log.Clear();
+                int d = _m.Menu._hands[R].Depth;
+                float x = _m.Menu._nav._backX[R * FreehandNavigation.MaxDepth + d] + FreehandSliderWidget.SliderStart + FreehandSliderWidget.SliderLen * 1.05f;
+                _m.AimAt(R, _m.Menu._layout.PosAt(R, x, _m.Menu._nav._backY[R * FreehandNavigation.MaxDepth + d]));
+                yield return _m.Frames(30);
+                _m.HoldTrigger(true);
+                yield return _m.Frames(10);
+                shim.PumpEvents();
+                CollectionAssert.AreEqual(i == 0 ? new[] { "began", "dragged 2" } : new[] { "began", "dragged 2", "changed 2" }, log, "while held" + Shown());
+                log.Clear();
+                _m.HoldTrigger(false);
+                yield return _m.Frames(3);
+                shim.PumpEvents();
+                CollectionAssert.AreEqual(new[] { "changed 2", "ended" }, log, "at the release" + Shown());
+                yield return _m.ClickSlot(MenuHarness.SlotBack);
+            }
         }
 
         [UnityTest]

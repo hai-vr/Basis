@@ -238,7 +238,21 @@ namespace HVR.Freehand.Internal
             if (value == _registry.SliderValue[at]) return;
             _registry.SliderValue[at] = value;
             ShowSliderPercent(at);
-            _registry.Prop[reg].PushSliderValue(_registry.ItemId[at], ModeName(hand), value);
+            _registry.Prop[reg].PushSliderDrag(_registry.ItemId[at], ModeName(hand), value);
+        }
+
+        // The player took the slider of item `at`.
+        internal void BeginSlider(int hand, int at)
+        {
+            _registry.Prop[at / FreehandPropRegistry.MaxItems].PushInteraction(_registry.ItemId[at], ModeName(hand), FreehandInteractionEventType.DragBegan);
+        }
+
+        // The player let go of it; `moved` = the drag set a value.
+        internal void EndSlider(int hand, int at, bool moved)
+        {
+            BasisFreehandMenuShim prop = _registry.Prop[at / FreehandPropRegistry.MaxItems];
+            if (moved) prop.PushSliderRelease(_registry.ItemId[at], ModeName(hand), _registry.SliderValue[at]);
+            prop.PushInteraction(_registry.ItemId[at], ModeName(hand), FreehandInteractionEventType.DragEnded);
         }
 
         public void SetItemSliderValue(BasisFreehandMenuShim prop, string menuId, string itemId, float value)

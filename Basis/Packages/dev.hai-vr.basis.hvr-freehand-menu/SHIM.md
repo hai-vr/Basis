@@ -208,7 +208,6 @@ new FreehandItem(string id, string localizationKey, Action<FreehandInteractionEv
 | `CustomIcon` | The item becomes a large picture with no text; the menu asks for it by this name (see Custom icons). |
 | `Submenu` | A `FreehandMenu` this item opens (up to 5 levels). Implies `FreehandItemFlags.Submenu`. |
 | `Slider` | A `FreehandSlider` this item opens (see Sliders). Ignored with a `Submenu`. |
-| `OnValueChanged` | Listener for the moves of the slider. Add it before `AddRoot`. |
 | `OnPress` `OnRelease` `OnHoverStart` `OnHoverEnd` | Listeners (`event Action<FreehandInteractionEvent>`), see Events from the menu. Add them before `AddRoot`: they are copied with the item. |
 
 ### FreehandItemFlags
@@ -241,13 +240,23 @@ An item with a `Slider` gets a `>` and opens a slider page titled by its label. 
 
 ```csharp
 FreehandItem force = new FreehandItem("force") { Slider = new FreehandSlider(0f, 2f, 1f) }; // Min, Max, Value
-force.OnValueChanged += e => _force = e.Value;
+force.Slider.OnValueChanged += e => _force = e.Value;
 ```
 
 - `Max` must be greater than `Min`, otherwise `AddRoot` returns `false`. `Value` is kept between them.
 - While the item has no `ValueRaw` and no `ValueKey`, the menu shows a percentage of the range, and the player's "Snap sliders" setting applies. To show something else, set a value text and update it in `OnValueChanged` (`SetValueRaw`); the slider is then not snapped.
 - In the `Settings` layout the item's value is that same text. Other layouts show it only on the slider page (and with `ValueIsCaption`).
-- `OnValueChanged` is raised while the player drags (about 20 times a second at most; moves between two `PumpEvents` calls give one event). `SetSliderValue` does not raise it.
+- The listeners are on the `FreehandSlider`, not on the item. Add them before `AddRoot`. They are those of the Basis UI slider (`PanelSlider`). `SetSliderValue` raises none of them.
+
+| Listener | Raised |
+|---|---|
+| `OnDragBegan` | The player takes the slider. |
+| `OnValueDragged` | The slider moves during the drag, in either mode (about 20 times a second at most). |
+| `OnValueChanged` | The player lets go. With `Slider.ApplyMode = FreehandSliderApplyMode.WhileDragging`, also during the drag. |
+| `OnDragEnded` | The player lets go, after `OnValueChanged`. |
+
+- Leaving the slider page or closing the menu during a drag counts as letting go. `OnValueChanged` is not raised at the release if the drag never set a value.
+- Values of one drag that are not pumped yet are merged: each listener gets the latest.
 - The menu does not save the value: give your current value in `Slider.Value` when you build the menu.
 - `Press` and `Release` of the item work as for an item that opens a sub-menu. `Unclickable` items do not open their slider; `CloseMenuOnRelease` does nothing on them.
 
@@ -269,14 +278,15 @@ void SetSliderValue(string menuId, string itemId, float value) // moves the slid
 
 ## Enums
 
-`FreehandHand` is `{ LeftHand, RightHand, NonHand }`. `NonHand` is the desktop menu; in VR it means the right hand. `FreehandInteractionEventType` is `{ Press, Release, HoverStart, HoverEnd, ValueChanged }`.
+`FreehandHand` is `{ LeftHand, RightHand, NonHand }`. `NonHand` is the desktop menu; in VR it means the right hand. `FreehandInteractionEventType` is `{ Press, Release, HoverStart, HoverEnd, ValueChanged, ValueDragged, DragBegan, DragEnded }`. `FreehandSliderApplyMode` is `{ OnRelease, WhileDragging }`.
 
 ## Events from the menu
 
 ```csharp
 void PumpEvents() // calls the listeners of the events that happened since the last call
-// on FreehandItem: event Action<FreehandInteractionEvent> OnPress, OnRelease, OnHoverStart, OnHoverEnd, OnValueChanged
-// FreehandInteractionEvent: Id (the item), Hand (the hand in VR, NonHand on desktop), EventType, Value (ValueChanged only)
+// on FreehandItem: event Action<FreehandInteractionEvent> OnPress, OnRelease, OnHoverStart, OnHoverEnd
+// on FreehandSlider: event Action<FreehandInteractionEvent> OnValueChanged, OnValueDragged, OnDragBegan, OnDragEnded
+// FreehandInteractionEvent: Id (the item), Hand (the hand in VR, NonHand on desktop), EventType, Value (ValueChanged and ValueDragged)
 ```
 
 An event is only raised when its item has a listener for it. Call `PumpEvents` every frame (`Update`): the listeners run inside that call, in order, and may call any function of the shim. An exception thrown by a listener goes to the caller of `PumpEvents`; the events after it stay for the next call. `Stop()` drops the events not pumped yet.
@@ -287,7 +297,10 @@ An event is only raised when its item has a listener for it. Call `PumpEvents` e
 | `Release` | The button that pressed the item goes up, or the menu of that hand closes first while it is held (VR). With the hold-and-release of the thumbstick (R), `Press` and `Release` come on the same frame, in that order. | `OnRelease`; never for `Unclickable`. |
 | `HoverStart` | The item starts being hovered, however (aim, pointer, thumbstick). | `OnHoverStart`; never for `Hidden` / `HiddenButTakesSpace`; `Unclickable` items can. |
 | `HoverEnd` | The item stops being hovered: the aim leaves it, the menu closes, or the menu goes back or opens another page or sub-menu. Always after a `HoverStart` (if the item has both listeners). | `OnHoverEnd`. |
-| `ValueChanged` | The player moves the item's slider; `Value` is the new value. | `OnValueChanged`; never for `Unclickable`. |
+| `ValueChanged` | The player lets go of the item's slider (also during the drag with `WhileDragging`); `Value` is the value. | `OnValueChanged`; never for `Unclickable`. |
+| `ValueDragged` | The slider moves during a drag; `Value` is the value. | `OnValueDragged`; never for `Unclickable`. |
+| `DragBegan` | The player takes the slider. | `OnDragBegan`; never for `Unclickable`. |
+| `DragEnded` | The player lets go of the slider. | `OnDragEnded`. |
 
 The flag values 512, 1024, 2048 and 4096 (the removed `EmitPress`, `EmitRelease`, `EmitHoverStart`, `EmitHoverEnd`) are not reused.
 

@@ -134,6 +134,7 @@ namespace HVR.Freehand.Internal
                 _menu._input[hand].DragFrac = _menu._propHost._registry.SliderFraction(at);
                 _menu._input[hand].DragAt = 0f;
                 _menu._input[hand].DragSet = 0;
+                _menu._propHost.BeginSlider(hand, at);
                 return;
             }
             HVRVixxyMenuItem item = _menu._avatarRows.PageItem(hand);
@@ -151,6 +152,11 @@ namespace HVR.Freehand.Internal
             _menu._org._edDrag[hand] = 0;   // an Avatar edit drag that is not released by the trigger (the menu closed, the page changed) is cancelled
             if (_menu._input[hand].Drag == 0) return;
             if (IsSliderKind(_menu._nav.PageKind(hand)) && _menu._input[hand].DragSet == 1) ApplySlider(hand);
+            if (_menu._nav.PageKind(hand) == KindPropSlider)
+            {
+                int at = _menu._bookmarkBar.PageSliderItem(hand);
+                if (at >= 0) _menu._propHost.EndSlider(hand, at, _menu._input[hand].DragSet == 1);
+            }
             _menu._input[hand].Drag = 0;
             _menu._avatarRows._avRefreshAt[0] = 0f;
             _menu._avatarRows._avRefreshAt[1] = 0f;

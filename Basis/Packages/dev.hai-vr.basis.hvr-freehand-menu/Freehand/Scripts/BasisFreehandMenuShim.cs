@@ -121,8 +121,24 @@ namespace HVR.Freehand
         HoverStart,
         /// <summary>The item stopped being hovered: the aim left it, the menu closed, or the menu went back or opened another page or sub-menu.</summary>
         HoverEnd,
-        /// <summary>The player moved the slider of an item with a <see cref="FreehandItem.Slider"/>; the new value is <see cref="FreehandInteractionEvent.Value"/>. Never for <see cref="BasisFreehandMenuShim.SetSliderValue"/>.</summary>
-        ValueChanged
+        /// <summary>The value of the slider of an item with a <see cref="FreehandItem.Slider"/> was applied: the player let go of it (and also during the drag with <see cref="FreehandSliderApplyMode.WhileDragging"/>). The value is <see cref="FreehandInteractionEvent.Value"/>. Never for <see cref="BasisFreehandMenuShim.SetSliderValue"/>.</summary>
+        ValueChanged,
+        /// <summary>The player moved the slider during a drag, whatever its <see cref="FreehandSlider.ApplyMode"/> is. The value is <see cref="FreehandInteractionEvent.Value"/>.</summary>
+        ValueDragged,
+        /// <summary>The player took the slider.</summary>
+        DragBegan,
+        /// <summary>The player let go of the slider, after the <see cref="ValueChanged"/> of the release.</summary>
+        DragEnded
+    }
+
+    /// <summary>When <see cref="FreehandSlider.OnValueChanged"/> is raised (like <c>PanelSlider.ApplyModes</c> of the Basis UI).</summary>
+    [BasisCilboxAllow(BasisCilboxBoxes.World | BasisCilboxBoxes.Prop)]
+    public enum FreehandSliderApplyMode
+    {
+        /// <summary>When the player lets go of the slider.</summary>
+        OnRelease,
+        /// <summary>Also while the player drags it, and again when they let go.</summary>
+        WhileDragging
     }
 
     /// <summary>An interaction with an item of the prop's menu, given to the item's listeners by <see cref="BasisFreehandMenuShim.PumpEvents"/>.</summary>
@@ -135,7 +151,7 @@ namespace HVR.Freehand
         public FreehandHand Hand;
         /// <summary>What happened.</summary>
         public FreehandInteractionEventType EventType;
-        /// <summary>With <see cref="FreehandInteractionEventType.ValueChanged"/>: the new value of the slider, between its <see cref="FreehandSlider.Min"/> and <see cref="FreehandSlider.Max"/>. Otherwise 0.</summary>
+        /// <summary>With <see cref="FreehandInteractionEventType.ValueChanged"/> and <see cref="FreehandInteractionEventType.ValueDragged"/>: the value of the slider, between its <see cref="FreehandSlider.Min"/> and <see cref="FreehandSlider.Max"/>. Otherwise 0.</summary>
         public float Value;
     }
 
@@ -151,6 +167,25 @@ namespace HVR.Freehand
         public float Max = 1f;
         /// <summary>The current value, kept between <see cref="Min"/> and <see cref="Max"/>.</summary>
         public float Value;
+        /// <summary>When <see cref="FreehandSlider.OnValueChanged"/> is raised. Default <see cref="FreehandSliderApplyMode.OnRelease"/>.</summary>
+        public FreehandSliderApplyMode ApplyMode;
+
+        /// <summary>Optional. Called by <see cref="BasisFreehandMenuShim.PumpEvents"/> with the value of the slider when the player lets go of it, and also during the drag with <see cref="FreehandSliderApplyMode.WhileDragging"/>.</summary>
+        /// <remarks>Add the listener before <see cref="BasisFreehandMenuShim.AddRoot"/>.</remarks>
+        public event Action<FreehandInteractionEvent> OnValueChanged;
+        /// <summary>Optional. Called by <see cref="BasisFreehandMenuShim.PumpEvents"/> when the player moves the slider during a drag, in either <see cref="FreehandSliderApplyMode"/>. Several moves between two calls of PumpEvents give one event.</summary>
+        /// <remarks>Add the listener before <see cref="BasisFreehandMenuShim.AddRoot"/>.</remarks>
+        public event Action<FreehandInteractionEvent> OnValueDragged;
+        /// <summary>Optional. Called by <see cref="BasisFreehandMenuShim.PumpEvents"/> when the player takes the slider.</summary>
+        /// <remarks>Add the listener before <see cref="BasisFreehandMenuShim.AddRoot"/>.</remarks>
+        public event Action<FreehandInteractionEvent> OnDragBegan;
+        /// <summary>Optional. Called by <see cref="BasisFreehandMenuShim.PumpEvents"/> when the player lets go of the slider (or its page is left), after <see cref="OnValueChanged"/>.</summary>
+        /// <remarks>Add the listener before <see cref="BasisFreehandMenuShim.AddRoot"/>.</remarks>
+        public event Action<FreehandInteractionEvent> OnDragEnded;
+        internal Action<FreehandInteractionEvent> ValueChangedListener { get { return OnValueChanged; } }
+        internal Action<FreehandInteractionEvent> ValueDraggedListener { get { return OnValueDragged; } }
+        internal Action<FreehandInteractionEvent> DragBeganListener { get { return OnDragBegan; } }
+        internal Action<FreehandInteractionEvent> DragEndedListener { get { return OnDragEnded; } }
 
         /// <summary>A slider from 0 to 1, at 0.</summary>
         public FreehandSlider() { }
@@ -221,12 +256,9 @@ namespace HVR.Freehand
         public string CustomIcon = "";
         /// <summary>Optional. The nested sub-menu this item opens (up to 5 levels). The item's <see cref="Id"/> identifies the sub-menu, and the item's label titles it. Implies <see cref="FreehandItemFlags.Submenu"/>.</summary>
         public FreehandMenu Submenu;
-        /// <summary>Optional. The item opens a slider, titled by the item's label; changes are told to <see cref="OnValueChanged"/>. Ignored on an item with a <see cref="Submenu"/>.</summary>
+        /// <summary>Optional. The item opens a slider, titled by the item's label; its listeners are those of the <see cref="FreehandSlider"/>. Ignored on an item with a <see cref="Submenu"/>.</summary>
         public FreehandSlider Slider;
 
-        /// <summary>Optional. Called by <see cref="BasisFreehandMenuShim.PumpEvents"/> when the player moves the item's <see cref="Slider"/>, with the new value. Several moves between two calls of PumpEvents give one event.</summary>
-        /// <remarks>Add the listener before <see cref="BasisFreehandMenuShim.AddRoot"/>.</remarks>
-        public event Action<FreehandInteractionEvent> OnValueChanged;
         /// <summary>Optional. Called by <see cref="BasisFreehandMenuShim.PumpEvents"/> when the item is clicked (never for <see cref="FreehandItemFlags.Unclickable"/> items).</summary>
         /// <remarks>An event is only raised when its listener exists: without <c>OnPress</c>, clicking the item tells the prop nothing. Listeners are copied by <see cref="BasisFreehandMenuShim.AddRoot"/> like the rest of the item: add them before <c>AddRoot</c>.</remarks>
         public event Action<FreehandInteractionEvent> OnPress;
@@ -240,7 +272,6 @@ namespace HVR.Freehand
         /// <remarks>Add the listener before <see cref="BasisFreehandMenuShim.AddRoot"/>.</remarks>
         public event Action<FreehandInteractionEvent> OnHoverEnd;
 
-        internal Action<FreehandInteractionEvent> ValueChangedListener { get { return OnValueChanged; } }
         internal Action<FreehandInteractionEvent> PressListener { get { return OnPress; } }
         internal Action<FreehandInteractionEvent> ReleaseListener { get { return OnRelease; } }
         internal Action<FreehandInteractionEvent> HoverStartListener { get { return OnHoverStart; } }
@@ -341,7 +372,8 @@ namespace HVR.Freehand
         public FreehandIconRef Icon;
         public string CustomIcon;               // "" = none
         public Action<FreehandInteractionEvent> OnPress, OnRelease, OnHoverStart, OnHoverEnd;   // null = the prop did not ask for that event
-        public Action<FreehandInteractionEvent> OnValueChanged;
+        public Action<FreehandInteractionEvent> OnValueChanged, OnValueDragged, OnDragBegan, OnDragEnded;
+        public FreehandSliderApplyMode SliderApplyMode;
         public bool HasSlider;
         public float SliderMin, SliderMax, SliderValue;
     }
@@ -761,7 +793,11 @@ namespace HVR.Freehand
                     item.SliderMin = min;
                     item.SliderMax = max;
                     item.SliderValue = ClampSlider(item, slider.Value);
-                    item.OnValueChanged = source.ValueChangedListener;
+                    item.SliderApplyMode = slider.ApplyMode;
+                    item.OnValueChanged = slider.ValueChangedListener;
+                    item.OnValueDragged = slider.ValueDraggedListener;
+                    item.OnDragBegan = slider.DragBeganListener;
+                    item.OnDragEnded = slider.DragEndedListener;
                 }
 
                 FreehandMenu sub = source.Submenu;
@@ -830,7 +866,7 @@ namespace HVR.Freehand
             }
         }
 
-        /// <summary>Moves the slider of an item (see <see cref="FreehandItem.Slider"/>), without raising <see cref="FreehandItem.OnValueChanged"/>.</summary>
+        /// <summary>Moves the slider of an item (see <see cref="FreehandItem.Slider"/>), without raising <see cref="FreehandSlider.OnValueChanged"/>.</summary>
         /// <remarks>Like all the setters, it also changes the stored menu, so it works before registration and survives a reload of the Freehand menu. An unknown item, or one without a slider, is skipped. While the player drags that slider, the player's value wins.</remarks>
         /// <param name="menuId">The empty string for the root menu, otherwise the <see cref="FreehandItem.Id"/> of the item that opens the sub-menu.</param>
         /// <param name="itemId">The <see cref="FreehandItem.Id"/> of the item.</param>
@@ -948,6 +984,9 @@ namespace HVR.Freehand
                 case FreehandInteractionEventType.Release: return (f & FreehandItemFlags.Unclickable) == 0 ? item.OnRelease : null;
                 case FreehandInteractionEventType.HoverStart: return (f & (FreehandItemFlags.Hidden | FreehandItemFlags.HiddenButTakesSpace)) == 0 ? item.OnHoverStart : null;
                 case FreehandInteractionEventType.ValueChanged: return (f & FreehandItemFlags.Unclickable) == 0 ? item.OnValueChanged : null;
+                case FreehandInteractionEventType.ValueDragged: return (f & FreehandItemFlags.Unclickable) == 0 ? item.OnValueDragged : null;
+                case FreehandInteractionEventType.DragBegan: return (f & FreehandItemFlags.Unclickable) == 0 ? item.OnDragBegan : null;
+                case FreehandInteractionEventType.DragEnded: return item.OnDragEnded;
                 default: return item.OnHoverEnd;
             }
         }
@@ -1042,26 +1081,53 @@ namespace HVR.Freehand
             _actHead = next;
         }
 
-        // The player moved a slider: the stored menu follows (so that a menu that is reloaded gets the value), and the prop is told. A move that follows another one of the same slider replaces it.
-        internal void PushSliderValue(string id, FreehandHand hand, float value)
+        // The player moved a slider during a drag. With WhileDragging the value is applied too.
+        internal void PushSliderDrag(string id, FreehandHand hand, float value)
+        {
+            FreehandItemSpec item = FindSlider(id);
+            if (item == null) return;
+            PushValue(id, hand, FreehandInteractionEventType.ValueDragged, value);
+            if (item.SliderApplyMode != FreehandSliderApplyMode.WhileDragging) return;
+            item.SliderValue = value;
+            PushValue(id, hand, FreehandInteractionEventType.ValueChanged, value);
+        }
+
+        // The player let go of a slider they had moved: the stored menu follows (so that a menu that is reloaded gets the value), and the prop is told.
+        internal void PushSliderRelease(string id, FreehandHand hand, float value)
+        {
+            FreehandItemSpec item = FindSlider(id);
+            if (item == null) return;
+            item.SliderValue = value;
+            PushValue(id, hand, FreehandInteractionEventType.ValueChanged, value);
+        }
+
+        private FreehandItemSpec FindSlider(string id)
         {
             FreehandItemSpec item = FindById(_root, id);
             for (int i = 0; item == null && i < _subs.Count; i++) item = FindById(_subs[i], id);
-            if (item == null || !item.HasSlider) return;
-            item.SliderValue = value;
-            if (ListenerOf(id, FreehandInteractionEventType.ValueChanged) == null) return;
-            int last = (_actHead + QueueSize - 1) % QueueSize;
-            if (_actHead == _actTail || _actType[last] != FreehandInteractionEventType.ValueChanged || _actId[last] != id)
+            return item != null && item.HasSlider ? item : null;
+        }
+
+        // A value that follows one of the same type and slider in the same drag, not pumped yet, replaces it.
+        private void PushValue(string id, FreehandHand hand, FreehandInteractionEventType type, float value)
+        {
+            if (ListenerOf(id, type) == null) return;
+            for (int at = _actHead; at != _actTail;)
             {
-                int next = (_actHead + 1) % QueueSize;
-                if (next == _actTail) return;
-                last = _actHead;
-                _actHead = next;
+                at = (at + QueueSize - 1) % QueueSize;
+                if (_actId[at] != id || (_actType[at] != FreehandInteractionEventType.ValueChanged && _actType[at] != FreehandInteractionEventType.ValueDragged)) break;
+                if (_actType[at] != type) continue;
+                _actHow[at] = hand;
+                _actValue[at] = value;
+                return;
             }
-            _actId[last] = id;
-            _actHow[last] = hand;
-            _actType[last] = FreehandInteractionEventType.ValueChanged;
-            _actValue[last] = value;
+            int next = (_actHead + 1) % QueueSize;
+            if (next == _actTail) return;
+            _actId[_actHead] = id;
+            _actHow[_actHead] = hand;
+            _actType[_actHead] = type;
+            _actValue[_actHead] = value;
+            _actHead = next;
         }
 
         internal void PushIconRequest(string name)

@@ -62,7 +62,10 @@ namespace HVR.Freehand
         Release = 1,
         HoverStart = 2,
         HoverEnd = 3,
-        ValueChanged = 4
+        ValueChanged = 4,
+        ValueDragged = 5,
+        DragBegan = 6,
+        DragEnded = 7
     }
 
     public struct FreehandInteractionEvent
@@ -70,7 +73,7 @@ namespace HVR.Freehand
         public string Id;
         public FreehandHand Hand;
         public FreehandInteractionEventType EventType;
-        public float Value; // ValueChanged only
+        public float Value; // ValueChanged and ValueDragged
     }
 
     public enum FreehandItemList
@@ -89,11 +92,23 @@ namespace HVR.Freehand
         public static FreehandIconRef FromCodePoint(int codePoint);
     }
 
+    public enum FreehandSliderApplyMode
+    {
+        OnRelease = 0,
+        WhileDragging = 1
+    }
+
     public class FreehandSlider
     {
         public float Min;
         public float Max = 1f;
         public float Value;
+        public FreehandSliderApplyMode ApplyMode;
+
+        public event Action<FreehandInteractionEvent> OnValueChanged; // Optional
+        public event Action<FreehandInteractionEvent> OnValueDragged; // Optional
+        public event Action<FreehandInteractionEvent> OnDragBegan; // Optional
+        public event Action<FreehandInteractionEvent> OnDragEnded; // Optional
 
         public FreehandSlider();
         public FreehandSlider(float min, float max, float value);
@@ -117,7 +132,6 @@ namespace HVR.Freehand
         public event Action<FreehandInteractionEvent> OnRelease; // Optional
         public event Action<FreehandInteractionEvent> OnHoverStart; // Optional
         public event Action<FreehandInteractionEvent> OnHoverEnd; // Optional
-        public event Action<FreehandInteractionEvent> OnValueChanged; // Optional
 
         public FreehandItem(string id, string localizationKey = null);
         public FreehandItem(string id, Action<FreehandInteractionEvent> onPress);

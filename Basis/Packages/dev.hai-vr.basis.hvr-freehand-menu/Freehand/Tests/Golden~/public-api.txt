@@ -37,11 +37,14 @@ struct HVR.Freehand.FreehandInteractionEvent
   field System.String Id
 enum HVR.Freehand.FreehandInteractionEventType, System.IComparable, System.IConvertible, System.IFormattable
   underlying System.Int32
+  DragBegan = 6
+  DragEnded = 7
   HoverEnd = 3
   HoverStart = 2
   Press = 0
   Release = 1
   ValueChanged = 4
+  ValueDragged = 5
 class HVR.Freehand.FreehandItem
   ctor(System.String id, System.Action<HVR.Freehand.FreehandInteractionEvent> onPress)
   ctor(System.String id, System.String localizationKey = null)
@@ -50,7 +53,6 @@ class HVR.Freehand.FreehandItem
   event System.Action<HVR.Freehand.FreehandInteractionEvent> OnHoverStart
   event System.Action<HVR.Freehand.FreehandInteractionEvent> OnPress
   event System.Action<HVR.Freehand.FreehandInteractionEvent> OnRelease
-  event System.Action<HVR.Freehand.FreehandInteractionEvent> OnValueChanged
   field HVR.Freehand.FreehandIconRef Icon
   field HVR.Freehand.FreehandItemFlags Flags
   field HVR.Freehand.FreehandItemList List
@@ -119,6 +121,15 @@ class HVR.Freehand.FreehandRootMenu
 class HVR.Freehand.FreehandSlider
   ctor()
   ctor(System.Single min, System.Single max, System.Single value)
+  event System.Action<HVR.Freehand.FreehandInteractionEvent> OnDragBegan
+  event System.Action<HVR.Freehand.FreehandInteractionEvent> OnDragEnded
+  event System.Action<HVR.Freehand.FreehandInteractionEvent> OnValueChanged
+  event System.Action<HVR.Freehand.FreehandInteractionEvent> OnValueDragged
+  field HVR.Freehand.FreehandSliderApplyMode ApplyMode
   field System.Single Max
   field System.Single Min
   field System.Single Value
+enum HVR.Freehand.FreehandSliderApplyMode, System.IComparable, System.IConvertible, System.IFormattable
+  underlying System.Int32
+  OnRelease = 0
+  WhileDragging = 1
