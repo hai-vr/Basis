@@ -26,6 +26,7 @@ namespace HVR.Freehand.Internal
         public float Radius;
         public float MScale;
         public float SphereScale;             // the scale of the virtual sphere (avatar scale, half in VR); the menu scale is this times SizeFactor
+        public float FovScale;                // desktop: the part of SphereScale that follows the camera's field of view (1 in VR)
 
         // ---- Keep menus centred (UI/Layout/FreehandCentering.cs) ----
         public Vector3 Origin;                // where the menu opened (the point the centre of a page is brought to)

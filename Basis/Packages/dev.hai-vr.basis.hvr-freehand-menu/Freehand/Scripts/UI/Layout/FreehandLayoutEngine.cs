@@ -93,16 +93,35 @@ namespace HVR.Freehand.Internal
             return _menu._nav.PageKind(hand) == KindProp && _menu._propHost._registry.Above[_menu._nav.PageArg(hand)] == 1 && (PageLayout(hand) == LayVertical || PageLayout(hand) == LaySettings);
         }
 
+        // ---- Desktop: the same size on the screen at every field of view ----
+
+        // Basis' default "field of view" (BasisSettingsDefaults.FieldOfView, vertical degrees), baked in: the desktop sizes of the menu are what they look like at this value.
+        internal const float ReferenceFieldOfView = 75f;
+
+        // How much larger than at the reference the desktop menu is made, so that it covers the same part of the screen. Its distance from the camera does not change.
+        internal static float DesktopFovScale(float fieldOfView)
+        {
+            return Mathf.Tan(fieldOfView * 0.5f * Mathf.Deg2Rad) / Mathf.Tan(ReferenceFieldOfView * 0.5f * Mathf.Deg2Rad);
+        }
+
+        // Sets the sizes of the menu of the hand: the sphere it lies on, and the menu on it (Text size). fovScale is 1 in VR.
+        internal void SetMenuScale(int hand, bool desk, float fovScale)
+        {
+            float sphereScale = _menu._controls._scale * (desk ? fovScale : VrMenuScale);   // the sphere keeps the size it had before the Text size option
+            _menu._hands[hand].FovScale = fovScale;
+            _menu._hands[hand].SphereScale = sphereScale;
+            _menu._hands[hand].MScale = sphereScale * _menu._settings.SizeFactor();
+            _menu._hands[hand].Radius = SphereRadius * sphereScale;
+        }
+
         // ---- Laying the menu out ----
 
         // The menu is laid out when it opens: the baseline (where the fingertip was) and the camera give the axis of a virtual sphere, the items are placed around the
         // baseline in the plane of the camera and then moved onto the inside of the sphere. It reopens on the last page that was open.
-        internal void OpenLayout(int hand, Vector3 eye, Quaternion cr, Vector3 now, bool desk)
+        internal void OpenLayout(int hand, Vector3 eye, Quaternion cr, Vector3 now, bool desk, float fovScale)
         {
             _menu._hands[hand].Start = now;
-            float sphereScale = _menu._controls._scale * (desk ? 1f : VrMenuScale);   // the sphere keeps the size it had before the Text size option
-            _menu._hands[hand].SphereScale = sphereScale;
-            _menu._hands[hand].MScale = sphereScale * _menu._settings.SizeFactor();
+            SetMenuScale(hand, desk, fovScale);
             float minD = MenuMinEyeDistance * _menu._controls._scale;
             Vector3 fromEye = now - eye;
             float d = fromEye.magnitude;
@@ -125,7 +144,6 @@ namespace HVR.Freehand.Internal
                 Vector3 levelUp = Vector3.up - axis * Vector3.Dot(Vector3.up, axis);
                 if (levelUp.sqrMagnitude > 0.0001f) _menu._hands[hand].MenuRot = Quaternion.LookRotation(-axis, levelUp.normalized);
             }
-            _menu._hands[hand].Radius = SphereRadius * sphereScale;
             _menu._hands[hand].Up = _menu._hands[hand].MenuRot * Vector3.up;
             while (_menu._hands[hand].Depth > 0 && !_menu._nav.PageValid(hand)) _menu._hands[hand].Depth--;
             _menu._nav._kind[hand * MaxDepth] = KindMain;

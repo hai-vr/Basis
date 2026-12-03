@@ -201,6 +201,32 @@ namespace HVR.Freehand.Tests
             while (Time.unscaledTime < until) yield return _m.Frames(1);
         }
 
+        // ---- desktop: field of view ----
+
+        [UnityTest]
+        public IEnumerator Desktop_TheMenuCoversTheSameScreenSpace_AtAnyFieldOfView()
+        {
+            yield return Start(true);
+            yield return _m.Open(R);
+            float referenceScale = _m.Menu._hands[R].MScale;
+            Vector2 reference = OnScreen();
+            foreach (float fov in new[] { 40f, 110f, 75f })
+            {
+                _m.Camera.fieldOfView = fov;   // while the menu is open
+                yield return _m.Frames(2);
+                Assert.AreEqual(referenceScale * FreehandLayoutEngine.DesktopFovScale(fov), _m.Menu._hands[R].MScale, 1e-5f);
+                Assert.Less(Vector2.Distance(reference, OnScreen()), 0.5f, "pixels, at " + fov);
+            }
+        }
+
+        // Where a point of the menu's plane, 0.1 to the right of and above its start at menu scale 1, is on the screen, in pixels from the start.
+        private Vector2 OnScreen()
+        {
+            var state = _m.Menu._hands[R];
+            Vector3 offset = state.MenuRot * new Vector3(0.1f, 0.1f, 0f) * state.MScale;
+            return _m.Camera.WorldToScreenPoint(state.Start + offset) - _m.Camera.WorldToScreenPoint(state.Start);
+        }
+
         // ---- how the menu is opened (FreehandOpenSettings: only in Basis' Settings) ----
 
         [UnityTest]

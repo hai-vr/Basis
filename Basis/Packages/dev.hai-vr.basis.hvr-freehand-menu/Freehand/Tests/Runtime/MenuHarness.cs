@@ -229,6 +229,7 @@ namespace HVR.Freehand.Tests
             Camera = go.AddComponent<Camera>();
             _target = new RenderTexture(1280, 720, 16);
             Camera.targetTexture = _target;
+            Camera.fieldOfView = FreehandLayoutEngine.ReferenceFieldOfView;   // the desktop menu has its reference size here
             Camera.enabled = false;   // nothing needs to be rendered: the tests read the objects
             FreehandCamera.Override = Camera;
         }

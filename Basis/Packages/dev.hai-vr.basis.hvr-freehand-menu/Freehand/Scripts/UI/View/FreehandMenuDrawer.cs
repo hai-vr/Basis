@@ -71,11 +71,12 @@ namespace HVR.Freehand.Internal
                 Ray pr = cam.ScreenPointToRay(new Vector3(cam.pixelWidth * 0.5f + Vector2.Dot(_menu._controls._pointer, Vector2.right), cam.pixelHeight * 0.5f + Vector2.Dot(_menu._controls._pointer, Vector2.up), 0f));
                 probe = eye + pr.direction;
             }
+            float fovScale = desk ? FreehandLayoutEngine.DesktopFovScale(cam.fieldOfView) : 1f;
             if (_menu._hands[hand].Drawn == 0)
             {
                 FinishClose(hand);   // (opened again while it was still fading out)
                 _fadeAt[hand] = Time.time;
-                _menu._layout.OpenLayout(hand, eye, eyeRotation, now, desk);
+                _menu._layout.OpenLayout(hand, eye, eyeRotation, now, desk, fovScale);
             }
             else if (desk)
             {
@@ -86,6 +87,12 @@ namespace HVR.Freehand.Internal
                     _menu._hands[hand].Start = _menu._hands[hand].Start + moved;
                     if (_menu._centering._centeringReady) _menu._hands[hand].Origin = _menu._hands[hand].Origin + moved;   // (Keep menus centred: the place the menu is centred on moves with it, or the bookmarks bar, which is centred on it, would stay behind)
                     _menu._layout.Layout(hand);
+                }
+                if (!Mathf.Approximately(fovScale, _menu._hands[hand].FovScale))
+                {
+                    // the field of view changed while the menu is open: sized for the new one, and centred again with that size
+                    _menu._layout.SetMenuScale(hand, true, fovScale);
+                    _menu._centering.RecenterPage(hand, false);
                 }
             }
             _menu._hands[hand].CamLast = eye;
