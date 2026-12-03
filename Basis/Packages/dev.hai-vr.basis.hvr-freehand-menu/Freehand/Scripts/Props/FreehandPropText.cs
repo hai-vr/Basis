@@ -12,6 +12,8 @@ using static HVR.Freehand.Internal.FreehandPropHost;
 using static HVR.Freehand.Internal.FreehandSlots;
 using static HVR.Freehand.Internal.FreehandTranslations;
 
+using static HVR.Freehand.Internal.FreehandBookmarkBar;
+
 namespace HVR.Freehand.Internal
 {
     internal sealed class FreehandPropText
@@ -164,15 +166,23 @@ namespace HVR.Freehand.Internal
                     string title = PropTitleIn(reg, source);
                     return title == null ? null : _menu._strings.Join(title, SubIcon);
                 }
+                if (kind == KindPropSlider)
+                {
+                    int at = _menu._bookmarkBar.PageSliderItem(hand);   // the value text of a prop's slider, when it is a localization key
+                    if (at < 0 || _menu._propHost._registry.ValueKey[at].Length == 0) return null;
+                    reg = at / MaxItems;
+                    string value = PropKeyTextIn(reg, _menu._propHost._registry.ValueKey[at], source);
+                    return value == null ? null : _menu._propHost.PropText(value, MaxPropChars);
+                }
                 if (kind != KindProp) return null;
                 reg = _menu._nav.PageArg(hand);
                 int pi = reg * MaxItems + _menu._propHost.RealItem(hand, slot);
                 if ((_menu._propHost._registry.Flags[pi] & FlagBig) != 0) return null;
-                bool valueArrow = (_menu._propHost._registry.Flags[pi] & (FlagSub | FlagCaption)) == FlagSub && _menu._layout.PageLayout(hand) == LaySettings && _menu._propHost._registry.Value[pi].Length > 0;
+                bool valueArrow = (_menu._propHost._registry.Flags[pi] & FlagOpens) != 0 && (_menu._propHost._registry.Flags[pi] & FlagCaption) == 0 && _menu._layout.PageLayout(hand) == LaySettings && _menu._propHost._registry.Value[pi].Length > 0;
                 if (_menu._propHost._registry.LabelRaw[pi].Length > 0) return null;
                 string labelText = PropKeyTextIn(reg, _menu._propHost._registry.LabelKey[pi], source);
                 if (labelText == null) return null;
-                string sub = (_menu._propHost._registry.Flags[pi] & FlagSub) != 0 && !valueArrow ? SubIcon : "";
+                string sub = (_menu._propHost._registry.Flags[pi] & FlagOpens) != 0 && !valueArrow ? SubIcon : "";
                 string text = _menu._propHost.PropText(labelText, MaxPropChars);
                 if (_menu._propHost._registry.Icon[pi].Length > 0 && _menu._layout.IconOnRight(hand, slot, _menu._propHost._registry.Flags[pi])) return _menu._strings.Join(text, _menu._propHost._registry.IconAfter[pi], sub);   // (same side as FreehandPropPage.Label)
                 return _menu._strings.Join(_menu._propHost._registry.Icon[pi], text, sub);
@@ -182,6 +192,14 @@ namespace HVR.Freehand.Internal
             if (slot == SlotTitle) key = _menu._bookmarkBar.PageKey(hand);
             else if (_menu._crumbs.IsCrumbSlot(slot)) { key = _menu._crumbs.CrumbKey(hand, slot - SlotCrumb0); crumb = true; }
             else if (_menu._bookmarkBar.IsFavSlot(slot)) { int bookmark = _menu._bookmarkBar.FavAt(slot - SlotFav0); if (bookmark >= 0) key = _menu._bookmarkBar._bookmarks.Keys[bookmark]; }
+            if (key != null && IsPropSliderKey(key))
+            {
+                int at = _menu._bookmarkBar.FindPropSlider(key);   // titled by the label of its item
+                if (at < 0 || _menu._propHost._registry.LabelRaw[at].Length > 0) return null;
+                reg = at / MaxItems;
+                string own = PropKeyTextIn(reg, _menu._propHost._registry.LabelKey[at], source);
+                return own == null ? null : _menu._strings.Join(_menu._propHost.PropText(own, MaxPropChars), crumb ? SubIcon : "");
+            }
             if (key == null || key.Length == 0 || !_menu._bookmarkBar.IsPropKey(key)) return null;
             int propIndex = _menu._bookmarkBar.FindPropKey(key);
             if (propIndex < 0) return null;
@@ -205,7 +223,7 @@ namespace HVR.Freehand.Internal
             string v = _menu._propHost.PropText(text, MaxPropChars);
             if ((r.Flags[pi] & FlagCaption) != 0) return v;
             if (_menu._layout.PageLayout(hand) != LaySettings) return "";
-            return _menu._strings.Join(v, v.Length > 0 && (r.Flags[pi] & FlagSub) != 0 ? SubIcon : "");
+            return _menu._strings.Join(v, v.Length > 0 && (r.Flags[pi] & FlagOpens) != 0 ? SubIcon : "");
         }
 
         // Every LocEvery seconds: asks each prop for the keys of the player's language that it has not answered yet. A change of "User-content language" (a click, Basis' Settings, the saved

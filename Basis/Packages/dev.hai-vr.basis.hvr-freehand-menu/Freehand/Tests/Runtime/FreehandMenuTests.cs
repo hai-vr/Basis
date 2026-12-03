@@ -170,6 +170,7 @@ namespace HVR.Freehand.Tests
             public void SetItemLabelRaw(BasisFreehandMenuShim prop, string menuId, string itemId, string text) { Calls.Add("labelraw " + menuId + "/" + itemId + "=" + text); }
             public void SetItemValueRaw(BasisFreehandMenuShim prop, string menuId, string itemId, string value) { Calls.Add("value " + menuId + "/" + itemId + "=" + value); }
             public void SetItemValueKey(BasisFreehandMenuShim prop, string menuId, string itemId, string valueKey) { Calls.Add("valuekey " + menuId + "/" + itemId + "=" + valueKey); }
+            public void SetItemSliderValue(BasisFreehandMenuShim prop, string menuId, string itemId, float value) { Calls.Add("slider " + menuId + "/" + itemId + "=" + value); }
             public void SetItemFlags(BasisFreehandMenuShim prop, string menuId, string itemId, FreehandItemSpec item) { LastFlags = item; Calls.Add("flags " + menuId + "/" + itemId); }
             public void Unregister(BasisFreehandMenuShim prop) { Calls.Add("unregister"); }
             public void SetIconTexture(BasisFreehandMenuShim prop, string name, Texture texture) { }

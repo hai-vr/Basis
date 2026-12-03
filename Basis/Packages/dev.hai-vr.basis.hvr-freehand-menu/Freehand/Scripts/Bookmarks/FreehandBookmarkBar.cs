@@ -96,6 +96,45 @@ namespace HVR.Freehand.Internal
             return -1;
         }
 
+        // The slider of a prop's item: "pslider|" + the key of its menu + "#" + the item's identifier.
+        internal const string PropSliderPrefix = "pslider|";
+
+        internal static bool IsPropSliderKey(string key)
+        {
+            return key.StartsWith(PropSliderPrefix, System.StringComparison.Ordinal);
+        }
+
+        internal string PropSliderKey(int reg, string itemId)
+        {
+            return PropSliderPrefix + PropKey(reg) + "#" + itemId;
+        }
+
+        // The slider item (reg * MaxItems + item) of such a key, -1 when it is not there now (no prop, no item, or no longer a slider).
+        internal int FindPropSlider(string key)
+        {
+            if (!IsPropSliderKey(key)) return -1;
+            FreehandPropRegistry r = _menu._propHost._registry;
+            for (int reg = 0; reg < Regs; reg++)
+            {
+                if (r.Prop[reg] == null) continue;
+                string menuKey = PropKey(reg);
+                int idAt = PropSliderPrefix.Length + menuKey.Length + 1;
+                if (key.Length <= idAt || key[idAt - 1] != '#' || string.CompareOrdinal(key, PropSliderPrefix.Length, menuKey, 0, menuKey.Length) != 0) continue;
+                for (int j = 0; j < r.Count[reg]; j++)
+                {
+                    string id = r.ItemId[reg * MaxItems + j];
+                    if ((r.Flags[reg * MaxItems + j] & (FlagSlider | FlagHidden)) == FlagSlider && key.Length == idAt + id.Length && string.CompareOrdinal(key, idAt, id, 0, id.Length) == 0) return reg * MaxItems + j;
+                }
+            }
+            return -1;
+        }
+
+        // The item of the prop slider page of the hand, -1 when this is no such page or the item is gone.
+        internal int PageSliderItem(int hand)
+        {
+            return _menu._nav.PageKind(hand) == KindPropSlider ? FindPropSlider(_menu._nav.CurrentPageKey(hand)) : -1;
+        }
+
         // A favourite (a Basis setting put in the Favourites page): "fav|" + its setting key.
         internal bool IsFavItemKey(string key)
         {
@@ -124,6 +163,7 @@ namespace HVR.Freehand.Internal
             }
             if (key == KeyProps) return _menu._propHost._registry.OrderCount > 0;
             if (IsPropKey(key)) return FindPropKey(key) >= 0;
+            if (IsPropSliderKey(key)) return FindPropSlider(key) >= 0;
             return key.Length > 0;
         }
 
@@ -206,6 +246,11 @@ namespace HVR.Freehand.Internal
         {
             int tk = KeyTextKey(key);
             if (tk >= 0) return _menu._translations.T(tk);
+            if (IsPropSliderKey(key))
+            {
+                int at = FindPropSlider(key);
+                return at >= 0 ? _menu._propHost._registry.Label[at] : "";
+            }
             if (IsAvatarKey(key)) return _menu._org.AvatarNameOf(key);
             if (key.Length > 4 && _menu._org.KeyColl(key) == CollFavourites)
             {
@@ -224,6 +269,11 @@ namespace HVR.Freehand.Internal
         internal int FavLang(string key)
         {
             if (key == KeyMain) return _menu._translations.Lang;
+            if (IsPropSliderKey(key))
+            {
+                int at = FindPropSlider(key);
+                return at >= 0 ? _menu._propHost._registry.LabelLang[at] : LangEn;
+            }
             if (IsPropKey(key))
             {
                 int propIndex = FindPropKey(key);
@@ -321,6 +371,7 @@ namespace HVR.Freehand.Internal
         {
             string key = _bookmarks.Keys[bookmark];
             if (IsPropKey(key) && FindPropKey(key) < 0) return;   // the prop of this favourite is not registered right now (it left, or has not announced itself yet): nothing to open
+            if (IsPropSliderKey(key) && FindPropSlider(key) < 0) return;
             float anchorX = 0f;
             float anchorY = 0f;
             if (_menu._hands[hand].Depth > 0)
@@ -383,6 +434,7 @@ namespace HVR.Freehand.Internal
                 int fg = _menu._org.FindGroupKey(key);
                 if (fg >= 0) _menu._nav.OpenPageAt(hand, KindGroup, fg, anchorX, anchorY);
             }
+            else if (IsPropSliderKey(key)) _menu._nav.PushPage(hand, KindPropSlider, FindPropSlider(key) / MaxItems, key, anchorX, anchorY);
             else _menu._nav.OpenPageAt(hand, KindProp, FindPropKey(key), anchorX, anchorY);
         }
 
@@ -416,7 +468,9 @@ namespace HVR.Freehand.Internal
             }
             else if (key != KeyProps && key != KeyOptions && key != KeyShortcuts && key != KeyAvatars)
             {
-                int propIndex = FindPropKey(key);
+                bool slider = IsPropSliderKey(key);
+                int sliderAt = slider ? FindPropSlider(key) : -1;
+                int propIndex = slider ? (sliderAt < 0 ? -1 : sliderAt / MaxItems) : FindPropKey(key);
                 if (propIndex < 0) return;
                 int[] chain = new int[MaxDepth];
                 int n = 0;
@@ -430,6 +484,7 @@ namespace HVR.Freehand.Internal
                 }
                 _menu._nav.PushPage(hand, KindProps, -1, "", anchorX, anchorY);
                 for (int i = n - 1; i >= 0; i--) _menu._nav.PushPage(hand, KindProp, chain[i], "", anchorX, anchorY);
+                if (slider) _menu._nav.PushPage(hand, KindProp, propIndex, "", anchorX, anchorY);   // the menu that holds the item
             }
         }
 

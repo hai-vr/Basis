@@ -120,7 +120,9 @@ namespace HVR.Freehand
         /// <summary>The item started being hovered, however (aim, pointer, thumbstick). Hidden items are never hovered; unclickable items can be.</summary>
         HoverStart,
         /// <summary>The item stopped being hovered: the aim left it, the menu closed, or the menu went back or opened another page or sub-menu.</summary>
-        HoverEnd
+        HoverEnd,
+        /// <summary>The player moved the slider of an item with a <see cref="FreehandItem.Slider"/>; the new value is <see cref="FreehandInteractionEvent.Value"/>. Never for <see cref="BasisFreehandMenuShim.SetSliderValue"/>.</summary>
+        ValueChanged
     }
 
     /// <summary>An interaction with an item of the prop's menu, given to the item's listeners by <see cref="BasisFreehandMenuShim.PumpEvents"/>.</summary>
@@ -133,6 +135,31 @@ namespace HVR.Freehand
         public FreehandHand Hand;
         /// <summary>What happened.</summary>
         public FreehandInteractionEventType EventType;
+        /// <summary>With <see cref="FreehandInteractionEventType.ValueChanged"/>: the new value of the slider, between its <see cref="FreehandSlider.Min"/> and <see cref="FreehandSlider.Max"/>. Otherwise 0.</summary>
+        public float Value;
+    }
+
+    /// <summary>Makes an item open a slider (see <see cref="FreehandItem.Slider"/>).</summary>
+    /// <remarks>While the item has no <see cref="FreehandItem.ValueRaw"/> and no <see cref="FreehandItem.ValueKey"/>, the menu shows the position of the slider as a percentage, and the player's "Snap sliders" setting applies. Give a value text to show something else (metres, degrees...) and update it when the value changes.</remarks>
+    /// <example><code>item.Slider = new FreehandSlider(0f, 2f, 1f);</code></example>
+    [BasisCilboxAllow(BasisCilboxBoxes.World | BasisCilboxBoxes.Prop, AllFields = true)]
+    public class FreehandSlider
+    {
+        /// <summary>The value at the left end of the slider. Default 0.</summary>
+        public float Min;
+        /// <summary>The value at the right end of the slider. Must be greater than <see cref="Min"/>. Default 1.</summary>
+        public float Max = 1f;
+        /// <summary>The current value, kept between <see cref="Min"/> and <see cref="Max"/>.</summary>
+        public float Value;
+
+        /// <summary>A slider from 0 to 1, at 0.</summary>
+        public FreehandSlider() { }
+
+        /// <summary>A slider with its range and value.</summary>
+        /// <param name="min">The <see cref="Min"/>.</param>
+        /// <param name="max">The <see cref="Max"/>.</param>
+        /// <param name="value">The <see cref="Value"/>.</param>
+        public FreehandSlider(float min, float max, float value) { Min = min; Max = max; Value = value; }
     }
 
     /// <summary>The list an item belongs to in the <see cref="FreehandLayout.RadialUpDown"/> and <see cref="FreehandLayout.CenterAndSides"/> layouts (exclusive, so not a flag).</summary>
@@ -194,7 +221,12 @@ namespace HVR.Freehand
         public string CustomIcon = "";
         /// <summary>Optional. The nested sub-menu this item opens (up to 5 levels). The item's <see cref="Id"/> identifies the sub-menu, and the item's label titles it. Implies <see cref="FreehandItemFlags.Submenu"/>.</summary>
         public FreehandMenu Submenu;
+        /// <summary>Optional. The item opens a slider, titled by the item's label; changes are told to <see cref="OnValueChanged"/>. Ignored on an item with a <see cref="Submenu"/>.</summary>
+        public FreehandSlider Slider;
 
+        /// <summary>Optional. Called by <see cref="BasisFreehandMenuShim.PumpEvents"/> when the player moves the item's <see cref="Slider"/>, with the new value. Several moves between two calls of PumpEvents give one event.</summary>
+        /// <remarks>Add the listener before <see cref="BasisFreehandMenuShim.AddRoot"/>.</remarks>
+        public event Action<FreehandInteractionEvent> OnValueChanged;
         /// <summary>Optional. Called by <see cref="BasisFreehandMenuShim.PumpEvents"/> when the item is clicked (never for <see cref="FreehandItemFlags.Unclickable"/> items).</summary>
         /// <remarks>An event is only raised when its listener exists: without <c>OnPress</c>, clicking the item tells the prop nothing. Listeners are copied by <see cref="BasisFreehandMenuShim.AddRoot"/> like the rest of the item: add them before <c>AddRoot</c>.</remarks>
         public event Action<FreehandInteractionEvent> OnPress;
@@ -208,6 +240,7 @@ namespace HVR.Freehand
         /// <remarks>Add the listener before <see cref="BasisFreehandMenuShim.AddRoot"/>.</remarks>
         public event Action<FreehandInteractionEvent> OnHoverEnd;
 
+        internal Action<FreehandInteractionEvent> ValueChangedListener { get { return OnValueChanged; } }
         internal Action<FreehandInteractionEvent> PressListener { get { return OnPress; } }
         internal Action<FreehandInteractionEvent> ReleaseListener { get { return OnRelease; } }
         internal Action<FreehandInteractionEvent> HoverStartListener { get { return OnHoverStart; } }
@@ -308,6 +341,9 @@ namespace HVR.Freehand
         public FreehandIconRef Icon;
         public string CustomIcon;               // "" = none
         public Action<FreehandInteractionEvent> OnPress, OnRelease, OnHoverStart, OnHoverEnd;   // null = the prop did not ask for that event
+        public Action<FreehandInteractionEvent> OnValueChanged;
+        public bool HasSlider;
+        public float SliderMin, SliderMax, SliderValue;
     }
 
     // A copy of one menu: the prop's root (SubmenuId null) or one nested sub-menu (SubmenuId = the id of the item that opens it).
@@ -339,6 +375,7 @@ namespace HVR.Freehand
         void SetItemLabelRaw(BasisFreehandMenuShim prop, string menuId, string itemId, string text);
         void SetItemValueRaw(BasisFreehandMenuShim prop, string menuId, string itemId, string value);
         void SetItemValueKey(BasisFreehandMenuShim prop, string menuId, string itemId, string valueKey);
+        void SetItemSliderValue(BasisFreehandMenuShim prop, string menuId, string itemId, float value);
         // Flags, list and icons of the item, all taken from the spec.
         void SetItemFlags(BasisFreehandMenuShim prop, string menuId, string itemId, FreehandItemSpec item);
         // The prop is gone. Also what the menu does itself when the owner object is destroyed.
@@ -398,6 +435,7 @@ namespace HVR.Freehand
         private string[] _actId = new string[QueueSize];
         private FreehandHand[] _actHow = new FreehandHand[QueueSize];
         private FreehandInteractionEventType[] _actType = new FreehandInteractionEventType[QueueSize];
+        private float[] _actValue = new float[QueueSize];
         private int _actHead;
         private int _actTail;
         private string[] _iconQ = new string[QueueSize];
@@ -628,7 +666,7 @@ namespace HVR.Freehand
         /// <summary>Gives the prop's menu, with all its sub-menus (held by the items). It <b>replaces</b> the previous root menu and all previous sub-menus of this prop: call it again with a new <see cref="FreehandRootMenu"/> to change the menus (also to change the theme colour or the anchor). For single items, use the <c>Set*</c> functions.</summary>
         /// <remarks>The root is copied, listeners included: changing it afterwards changes nothing. If the Freehand menu appears later or is replaced, the shim gives it the menus by itself.</remarks>
         /// <param name="rootMenu">The prop's root. <see cref="FreehandRootMenu.PropUuid"/> and <see cref="FreehandRootMenu.Id"/> are the stable identity of the menu (bookmarks are remembered by them): never change them between versions.</param>
-        /// <returns><c>false</c>, changing nothing, when the tree is not valid: a null menu, more than 16 items in a menu, more than 32 sub-menus, more than 5 levels, an empty PropUuid, an empty root Id, a null or empty root localization key, an item with an empty Id, an empty (not null) item localization key, or a repeated sub-menu Id. Otherwise <c>true</c>.</returns>
+        /// <returns><c>false</c>, changing nothing, when the tree is not valid: a null menu, more than 16 items in a menu, more than 32 sub-menus, more than 5 levels, an empty PropUuid, an empty root Id, a null or empty root localization key, an item with an empty Id, an empty (not null) item localization key, or a repeated sub-menu Id, a slider whose Max is not greater than its Min (or is not a finite number). Otherwise <c>true</c>.</returns>
         /// <exception cref="ArgumentException"><see cref="FreehandRootMenu.PropUuid"/> is the Nil UUID (00000000-0000-0000-0000-000000000000): generate a UUID of your own.</exception>
         public bool AddRoot(FreehandRootMenu rootMenu)
         {
@@ -714,6 +752,18 @@ namespace HVR.Freehand
                 item.OnHoverEnd = source.HoverEndListener;
                 spec.Items[i] = item;
 
+                FreehandSlider slider = source.Slider;
+                if (slider != null && source.Submenu == null)
+                {
+                    float min = slider.Min, max = slider.Max;
+                    if (!(max > min) || float.IsInfinity(max - min)) return false;
+                    item.HasSlider = true;
+                    item.SliderMin = min;
+                    item.SliderMax = max;
+                    item.SliderValue = ClampSlider(item, slider.Value);
+                    item.OnValueChanged = source.ValueChangedListener;
+                }
+
                 FreehandMenu sub = source.Submenu;
                 if (sub != null)
                 {
@@ -778,6 +828,24 @@ namespace HVR.Freehand
                 if (item.ValueKey.Length == 0) s_host.SetItemValueRaw(this, menuId, itemId, "");
                 else s_host.SetItemValueKey(this, menuId, itemId, item.ValueKey);
             }
+        }
+
+        /// <summary>Moves the slider of an item (see <see cref="FreehandItem.Slider"/>), without raising <see cref="FreehandItem.OnValueChanged"/>.</summary>
+        /// <remarks>Like all the setters, it also changes the stored menu, so it works before registration and survives a reload of the Freehand menu. An unknown item, or one without a slider, is skipped. While the player drags that slider, the player's value wins.</remarks>
+        /// <param name="menuId">The empty string for the root menu, otherwise the <see cref="FreehandItem.Id"/> of the item that opens the sub-menu.</param>
+        /// <param name="itemId">The <see cref="FreehandItem.Id"/> of the item.</param>
+        /// <param name="value">The new value, kept between the slider's <see cref="FreehandSlider.Min"/> and <see cref="FreehandSlider.Max"/>.</param>
+        public void SetSliderValue(string menuId, string itemId, float value)
+        {
+            FreehandItemSpec item = FindStored(menuId, itemId);
+            if (item == null || !item.HasSlider) return;
+            item.SliderValue = ClampSlider(item, value);
+            if (IsRegistered()) s_host.SetItemSliderValue(this, menuId, itemId, item.SliderValue);
+        }
+
+        private static float ClampSlider(FreehandItemSpec item, float value)
+        {
+            return value > item.SliderMin ? Mathf.Min(value, item.SliderMax) : item.SliderMin;   // (NaN: the minimum)
         }
 
         /// <summary>Gives the item another label: the texts of the new key come from <see cref="AddLocalization(string, Dictionary{string, string})"/>.</summary>
@@ -879,6 +947,7 @@ namespace HVR.Freehand
                 case FreehandInteractionEventType.Press: return (f & FreehandItemFlags.Unclickable) == 0 ? item.OnPress : null;
                 case FreehandInteractionEventType.Release: return (f & FreehandItemFlags.Unclickable) == 0 ? item.OnRelease : null;
                 case FreehandInteractionEventType.HoverStart: return (f & (FreehandItemFlags.Hidden | FreehandItemFlags.HiddenButTakesSpace)) == 0 ? item.OnHoverStart : null;
+                case FreehandInteractionEventType.ValueChanged: return (f & FreehandItemFlags.Unclickable) == 0 ? item.OnValueChanged : null;
                 default: return item.OnHoverEnd;
             }
         }
@@ -922,7 +991,7 @@ namespace HVR.Freehand
         {
             while (_actTail != _actHead)
             {
-                FreehandInteractionEvent e = new FreehandInteractionEvent { Id = _actId[_actTail], Hand = _actHow[_actTail], EventType = _actType[_actTail] };
+                FreehandInteractionEvent e = new FreehandInteractionEvent { Id = _actId[_actTail], Hand = _actHow[_actTail], EventType = _actType[_actTail], Value = _actValue[_actTail] };
                 _actTail = (_actTail + 1) % QueueSize;
                 Action<FreehandInteractionEvent> listener = ListenerOf(e.Id, e.EventType);
                 if (listener != null) listener(e);
@@ -969,7 +1038,30 @@ namespace HVR.Freehand
             _actId[_actHead] = id;
             _actHow[_actHead] = hand;
             _actType[_actHead] = type;
+            _actValue[_actHead] = 0f;
             _actHead = next;
+        }
+
+        // The player moved a slider: the stored menu follows (so that a menu that is reloaded gets the value), and the prop is told. A move that follows another one of the same slider replaces it.
+        internal void PushSliderValue(string id, FreehandHand hand, float value)
+        {
+            FreehandItemSpec item = FindById(_root, id);
+            for (int i = 0; item == null && i < _subs.Count; i++) item = FindById(_subs[i], id);
+            if (item == null || !item.HasSlider) return;
+            item.SliderValue = value;
+            if (ListenerOf(id, FreehandInteractionEventType.ValueChanged) == null) return;
+            int last = (_actHead + QueueSize - 1) % QueueSize;
+            if (_actHead == _actTail || _actType[last] != FreehandInteractionEventType.ValueChanged || _actId[last] != id)
+            {
+                int next = (_actHead + 1) % QueueSize;
+                if (next == _actTail) return;
+                last = _actHead;
+                _actHead = next;
+            }
+            _actId[last] = id;
+            _actHow[last] = hand;
+            _actType[last] = FreehandInteractionEventType.ValueChanged;
+            _actValue[last] = value;
         }
 
         internal void PushIconRequest(string name)

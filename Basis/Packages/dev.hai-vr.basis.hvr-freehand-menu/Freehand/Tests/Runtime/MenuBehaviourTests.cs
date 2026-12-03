@@ -1065,6 +1065,80 @@ namespace HVR.Freehand.Tests
             Assert.IsNull(_m.FindLabel(R, "12:00:00"));
         }
 
+        private BasisFreehandMenuShim SliderProp(List<float> values)
+        {
+            MenuHarness.TestRootMenu root = new MenuHarness.TestRootMenu("slider-root", "root") { Layout = FreehandLayout.Settings };
+            FreehandItem item = new FreehandItem("v") { Slider = new FreehandSlider(0f, 2f, 1f) };
+            item.OnValueChanged += e => values.Add(e.Value);
+            root.Items.Add(item);
+            return _m.AddProp(Uuid, root, PropTexts());
+        }
+
+        // Holds the trigger while aiming at the fraction f of the slider of the open page.
+        private IEnumerator DragSlider(float f)
+        {
+            int d = _m.Menu._hands[R].Depth;
+            float x = _m.Menu._nav._backX[R * FreehandNavigation.MaxDepth + d];
+            float y = _m.Menu._nav._backY[R * FreehandNavigation.MaxDepth + d];
+            _m.AimAt(R, _m.Menu._layout.PosAt(R, x + FreehandSliderWidget.SliderStart + FreehandSliderWidget.SliderLen * f, y));
+            yield return _m.Frames(30);
+            yield return _m.Click(R);
+            yield return _m.Settle();
+        }
+
+        [UnityTest]
+        public IEnumerator Vr_PropSlider_DragsAndTellsTheProp()
+        {
+            yield return Start(false);
+            List<float> values = new List<float>();
+            BasisFreehandMenuShim shim = SliderProp(values);
+            yield return _m.Open(R);
+            yield return OpenProp();
+            StringAssert.StartsWith("50%", RowValue("Volume"), Shown());
+            yield return _m.ClickLabel("Volume");
+            Assert.AreEqual("Volume", _m.Title(R), Shown());
+            Assert.IsNotNull(_m.FindLabel(R, "50%"), Shown());
+            yield return DragSlider(1.05f);
+            shim.PumpEvents();
+            CollectionAssert.AreEqual(new[] { 2f }, values, "past the right end: the maximum, told once" + Shown());
+            Assert.IsNotNull(_m.FindLabel(R, "100%"), Shown());
+            shim.SetSliderValue("", "v", 0.5f);
+            yield return _m.Settle();
+            Assert.IsNotNull(_m.FindLabel(R, "25%"), Shown());
+            shim.PumpEvents();
+            Assert.AreEqual(1, values.Count, "the setter raises no event");
+            shim.SetValueRaw("", "v", "0.5 m");
+            yield return _m.Settle();
+            Assert.IsNotNull(_m.FindLabel(R, "0.5 m"), "the prop's own value text" + Shown());
+        }
+
+        [UnityTest]
+        public IEnumerator Vr_PropSlider_BookmarkPacketAndRemoval()
+        {
+            yield return Start(false);
+            BasisFreehandMenuShim shim = SliderProp(new List<float>());
+            yield return _m.Open(R);
+            yield return OpenProp();
+            yield return _m.ClickLabel("Volume");
+            string key = _m.Menu._bookmarkBar.PageKey(R);
+            Assert.IsTrue(_m.Menu._bookmarkBar.FavAvailable(key), key);
+            Assert.AreEqual("Volume", _m.Menu._bookmarkBar.FavName(key));
+            Assert.Greater(_m.Menu._mirror.BuildMenuPacket(R, true).Length, 0);
+            yield return Home();
+            _m.Menu._bookmarkBar._bookmarks.Add(key);
+            yield return _m.Settle();
+            yield return _m.ClickLabel("Volume");   // the bookmark
+            Assert.AreEqual("Volume", _m.Title(R), Shown());
+            Assert.IsNotNull(_m.FindLabel(R, "50%"), Shown());
+            yield return _m.ClickSlot(MenuHarness.SlotBack);
+            Assert.AreEqual("Test menu", _m.Title(R), "Back goes to the menu that holds the item" + Shown());
+            yield return _m.ClickLabel("Volume");
+            shim.Stop();
+            yield return _m.Settle();
+            Assert.AreNotEqual("Volume", _m.Title(R), "the page is left when its prop goes" + Shown());
+            Assert.IsFalse(_m.Menu._bookmarkBar.FavAvailable(key));
+        }
+
         [UnityTest]
         public IEnumerator Vr_TwoCopiesOfAProp_AreNumbered()
         {

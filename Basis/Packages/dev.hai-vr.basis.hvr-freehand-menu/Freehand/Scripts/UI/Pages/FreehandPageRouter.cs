@@ -124,6 +124,13 @@ namespace HVR.Freehand.Internal
                 if (sub >= 0) _menu._nav.OpenPage(hand, KindProp, sub, slot);
                 return true;
             }
+            if ((_menu._propHost._registry.Flags[at] & FlagSlider) != 0)
+            {
+                string key = _menu._bookmarkBar.PropSliderKey(propIndex, _menu._propHost._registry.ItemId[at]);
+                _menu._propHost.SendActivated(hand, propIndex, slot);
+                _menu._nav.OpenItemPage(hand, KindPropSlider, propIndex, key, slot);
+                return true;
+            }
             _menu._propHost.SendActivated(hand, propIndex, slot);
             return false;
         }
@@ -131,7 +138,7 @@ namespace HVR.Freehand.Internal
 
         internal void InitPages()
         {
-            _pages = new FreehandPage[29];
+            _pages = new FreehandPage[30];
             _pages[KindMain] = new FreehandMainPage(_menu);
             _pages[KindProps] = new FreehandPropsPage(_menu);
             _pages[KindProp] = new FreehandPropPage(_menu);
@@ -149,6 +156,7 @@ namespace HVR.Freehand.Internal
             _pages[KindMenuBgSlider] = new FreehandSliderPage(_menu, KindMenuBgSlider);
             _pages[KindShadowSlider] = new FreehandSliderPage(_menu, KindShadowSlider);
             _pages[KindBrightSlider] = new FreehandSliderPage(_menu, KindBrightSlider);
+            _pages[KindPropSlider] = new FreehandPropSliderPage(_menu);
             _pages[KindSnap] = new FreehandSnapPage(_menu);
             _pages[KindDebug] = new FreehandDebugPage(_menu);
             _pages[KindFavPaths] = new FreehandFavPathsPage(_menu);

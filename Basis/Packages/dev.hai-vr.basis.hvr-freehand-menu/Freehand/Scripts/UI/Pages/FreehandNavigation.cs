@@ -49,6 +49,7 @@ namespace HVR.Freehand.Internal
         internal const int KindContentLanguage = 28;        // User-content language: a description and the four choices
         internal const int KindFavEdit = 23;                // Favourites > Edit mode: a description, Change order and groups (the Favourites page in edit mode), Remove favourites
         internal const int KindFavRemove = 24;              // Favourites > Edit mode > Remove favourites: each setting favourite, with a Remove button
+        internal const int KindPropSlider = 29;             // the slider of a prop's item (page argument: the registry place of its menu; page key: FreehandBookmarkBar.PropSliderKey)
         internal const int KindGroup = 12;                  // a group of the Avatar page: its items (page argument: the group's place, checked against its identifier in _pageArgSeq)
 
         // ---- Animation timings and scales ----
@@ -66,7 +67,18 @@ namespace HVR.Freehand.Internal
         internal int[] _kind;                       // hand * MaxDepth + depth: page kind
         internal static bool IsSliderKind(int kind)
         {
-            return kind == KindSlider || IsOptSlider(kind);
+            return kind == KindSlider || kind == KindPropSlider || IsOptSlider(kind);
+        }
+
+        // Pages of a prop: their page argument is the registry place of the prop's menu.
+        internal static bool IsPropKind(int kind)
+        {
+            return kind == KindProp || kind == KindPropSlider;
+        }
+
+        internal string CurrentPageKey(int hand)
+        {
+            return _pageKey[hand * MaxDepth + _menu._hands[hand].Depth];
         }
 
         // The slider pages of the Appearance options (Text brightness, Text shadow, Text background opacity, Background opacity): no Avatar item, a value of their own.
@@ -131,6 +143,12 @@ namespace HVR.Freehand.Internal
                 int group = _pageArg[hand * MaxDepth + d];
                 return group >= 0 && group < MaxGroups && _menu._org._groupUsed[group] == 1 && _menu._org._groupId[group] == _pageArgSeq[hand * MaxDepth + d];
             }
+            if (kind == KindPropSlider)
+            {
+                int propIndex = _pageArg[hand * MaxDepth + d];
+                int at = _menu._bookmarkBar.FindPropSlider(_pageKey[hand * MaxDepth + d]);
+                return at >= 0 && at / FreehandPropRegistry.MaxItems == propIndex && _menu._propHost._registry.Seq[propIndex] == _pageArgSeq[hand * MaxDepth + d];
+            }
             if (kind == KindProp)
             {
                 int propIndex = _pageArg[hand * MaxDepth + d];
@@ -160,13 +178,13 @@ namespace HVR.Freehand.Internal
         {
             int d = _menu._hands[hand].Depth + 1;
             if (d >= MaxDepth) return;
-            if (kind == KindProp && arg < 0) return;   // a prop page needs its prop
+            if (IsPropKind(kind) && arg < 0) return;   // a prop page needs its prop
             int at = hand * MaxDepth + d;
             _kind[at] = kind;
             _pageArg[at] = arg;
             _pageKey[at] = key;
             _pageArgSeq[at] = 0;
-            if (arg >= 0 && kind == KindProp) _pageArgSeq[at] = _menu._propHost._registry.Seq[arg];
+            if (arg >= 0 && IsPropKind(kind)) _pageArgSeq[at] = _menu._propHost._registry.Seq[arg];
             else if (arg >= 0 && kind == KindGroup) _pageArgSeq[at] = _menu._org._groupId[arg];
             _backX[at] = anchorX;
             _backY[at] = anchorY;
@@ -229,7 +247,7 @@ namespace HVR.Freehand.Internal
             _menu._hands[hand].Hover = -1;
             _menu._hands[hand].Flash = -1;
             _menu._hands[hand].CloseAt = -1f;
-            _menu._hands[hand].PageVerSeen = PageKind(hand) == KindProp ? _menu._propHost._registry.Version[PageArg(hand)] : 0;
+            _menu._hands[hand].PageVerSeen = IsPropKind(PageKind(hand)) ? _menu._propHost._registry.Version[PageArg(hand)] : 0;
             if (PageKind(hand) == KindShortcuts) _menu._favs.ReadShortcuts(true);
             _menu._avatarRows.RefreshRows(hand);   // the rows of an Avatar or group page, before the layout
             _menu._layout.Layout(hand);

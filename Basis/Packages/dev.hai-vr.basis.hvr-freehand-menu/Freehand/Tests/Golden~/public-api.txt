@@ -16,6 +16,7 @@ class HVR.Freehand.BasisFreehandMenuShim
   method System.Void SetIcon(System.String menuId, System.String itemId, HVR.Freehand.FreehandIconRef icon)
   method System.Void SetLabelKey(System.String menuId, System.String itemId, System.String localizationKey)
   method System.Void SetLabelRaw(System.String menuId, System.String itemId, System.String text)
+  method System.Void SetSliderValue(System.String menuId, System.String itemId, System.Single value)
   method System.Void SetValueKey(System.String menuId, System.String itemId, System.String localizationKey)
   method System.Void SetValueRaw(System.String menuId, System.String itemId, System.String text)
   method System.Void SkipIcon(System.String name)
@@ -32,6 +33,7 @@ struct HVR.Freehand.FreehandIconRef
 struct HVR.Freehand.FreehandInteractionEvent
   field HVR.Freehand.FreehandHand Hand
   field HVR.Freehand.FreehandInteractionEventType EventType
+  field System.Single Value
   field System.String Id
 enum HVR.Freehand.FreehandInteractionEventType, System.IComparable, System.IConvertible, System.IFormattable
   underlying System.Int32
@@ -39,6 +41,7 @@ enum HVR.Freehand.FreehandInteractionEventType, System.IComparable, System.IConv
   HoverStart = 2
   Press = 0
   Release = 1
+  ValueChanged = 4
 class HVR.Freehand.FreehandItem
   ctor(System.String id, System.Action<HVR.Freehand.FreehandInteractionEvent> onPress)
   ctor(System.String id, System.String localizationKey = null)
@@ -47,10 +50,12 @@ class HVR.Freehand.FreehandItem
   event System.Action<HVR.Freehand.FreehandInteractionEvent> OnHoverStart
   event System.Action<HVR.Freehand.FreehandInteractionEvent> OnPress
   event System.Action<HVR.Freehand.FreehandInteractionEvent> OnRelease
+  event System.Action<HVR.Freehand.FreehandInteractionEvent> OnValueChanged
   field HVR.Freehand.FreehandIconRef Icon
   field HVR.Freehand.FreehandItemFlags Flags
   field HVR.Freehand.FreehandItemList List
   field HVR.Freehand.FreehandMenu Submenu
+  field HVR.Freehand.FreehandSlider Slider
   field System.String CustomIcon
   field System.String Id
   field System.String LabelRaw
@@ -111,3 +116,9 @@ class HVR.Freehand.FreehandRootMenu
   field System.String PropUuid
   field UnityEngine.Color ThemeColor
   field UnityEngine.Transform Anchor
+class HVR.Freehand.FreehandSlider
+  ctor()
+  ctor(System.Single min, System.Single max, System.Single value)
+  field System.Single Max
+  field System.Single Min
+  field System.Single Value

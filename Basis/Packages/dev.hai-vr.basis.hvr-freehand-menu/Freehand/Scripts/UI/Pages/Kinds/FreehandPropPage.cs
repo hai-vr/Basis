@@ -21,8 +21,8 @@ namespace HVR.Freehand.Internal
             int pi = At(hand, i);
             FreehandPropRegistry r = m._propHost._registry;
             if ((r.Flags[pi] & FlagBig) != 0) return BigIconText;   // a large icon: no text; this stands in until the picture is there (and gives the item its room and its hover area)
-            bool valueArrow = (r.Flags[pi] & (FlagSub | FlagCaption)) == FlagSub && m._layout.PageLayout(hand) == LaySettings && r.Value[pi].Length > 0;   // the ">" goes after the value of a settings row that has one
-            string sub = (r.Flags[pi] & FlagSub) != 0 && !valueArrow ? SubIcon : "";
+            bool valueArrow = (r.Flags[pi] & FlagOpens) != 0 && (r.Flags[pi] & FlagCaption) == 0 && m._layout.PageLayout(hand) == LaySettings && r.Value[pi].Length > 0;   // the ">" goes after the value of a settings row that has one
+            string sub = (r.Flags[pi] & FlagOpens) != 0 && !valueArrow ? SubIcon : "";
             if (r.Icon[pi].Length > 0 && m._layout.IconOnRight(hand, i, r.Flags[pi])) return m._strings.Join(r.Label[pi], r.IconAfter[pi], sub);
             return m._strings.Join(r.Icon[pi], r.Label[pi], sub);
         }
@@ -33,7 +33,7 @@ namespace HVR.Freehand.Internal
             FreehandPropRegistry r = m._propHost._registry;
             if ((r.Flags[pi] & FlagCaption) != 0) return r.Value[pi];   // the caption: the value, under the label, in any layout
             if (m._layout.PageLayout(hand) != LaySettings) return "";
-            return m._strings.Join(r.Value[pi], r.Value[pi].Length > 0 && (r.Flags[pi] & FlagSub) != 0 ? SubIcon : "");
+            return m._strings.Join(r.Value[pi], r.Value[pi].Length > 0 && (r.Flags[pi] & FlagOpens) != 0 ? SubIcon : "");
         }
 
         public override int Lang(int hand, int i) { return m._propHost._registry.LabelLang[At(hand, i)]; }

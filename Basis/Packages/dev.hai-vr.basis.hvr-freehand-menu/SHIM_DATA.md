@@ -61,7 +61,8 @@ namespace HVR.Freehand
         Press = 0,
         Release = 1,
         HoverStart = 2,
-        HoverEnd = 3
+        HoverEnd = 3,
+        ValueChanged = 4
     }
 
     public struct FreehandInteractionEvent
@@ -69,6 +70,7 @@ namespace HVR.Freehand
         public string Id;
         public FreehandHand Hand;
         public FreehandInteractionEventType EventType;
+        public float Value; // ValueChanged only
     }
 
     public enum FreehandItemList
@@ -87,6 +89,16 @@ namespace HVR.Freehand
         public static FreehandIconRef FromCodePoint(int codePoint);
     }
 
+    public class FreehandSlider
+    {
+        public float Min;
+        public float Max = 1f;
+        public float Value;
+
+        public FreehandSlider();
+        public FreehandSlider(float min, float max, float value);
+    }
+
     public class FreehandItem
     {
         public string Id;
@@ -99,11 +111,13 @@ namespace HVR.Freehand
         public FreehandIconRef Icon; // Optional
         public string CustomIcon = ""; // Optional
         public FreehandMenu Submenu; // Optional
+        public FreehandSlider Slider; // Optional
 
         public event Action<FreehandInteractionEvent> OnPress; // Optional
         public event Action<FreehandInteractionEvent> OnRelease; // Optional
         public event Action<FreehandInteractionEvent> OnHoverStart; // Optional
         public event Action<FreehandInteractionEvent> OnHoverEnd; // Optional
+        public event Action<FreehandInteractionEvent> OnValueChanged; // Optional
 
         public FreehandItem(string id, string localizationKey = null);
         public FreehandItem(string id, Action<FreehandInteractionEvent> onPress);
@@ -152,6 +166,7 @@ namespace HVR.Freehand
         public void SetIcon(string menuId, string itemId, FreehandIconRef icon);
         public void SetCustomIcon(string menuId, string itemId, string name);
         public void ClearIcons(string menuId, string itemId);
+        public void SetSliderValue(string menuId, string itemId, float value);
 
         public void PumpEvents();
 

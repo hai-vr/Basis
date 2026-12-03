@@ -53,6 +53,8 @@ namespace HVR.Freehand.Internal
         internal const int FlagDesc = FreehandPropRegistry.FlagDesc;
         internal const int FlagBig = FreehandPropRegistry.FlagBig;
         internal const int FlagSub = FreehandPropRegistry.FlagSub;
+        internal const int FlagSlider = FreehandPropRegistry.FlagSlider;
+        internal const int FlagOpens = FlagSub | FlagSlider;  // the item opens another page: it has the ">"
 
         // ---- Thematic colour ----
         // The main menu's hover colour is the bluish-purple accent of the Basis UI (AccentColor of the Basis StylePalette, sRGB 0.474 0.492 0.824) in OKLch: chroma 0.1266, hue 279.8 degrees; its lightness is
@@ -220,6 +222,32 @@ namespace HVR.Freehand.Internal
             _registry.Value[at] = PropText(keyed ? _menu._propText.PickKeyText(reg, _registry.ValueKey[at], LangEn, out vlg) : _registry.ValueText[at], MaxPropChars);
             _registry.LabelLang[at] = lg;
             _registry.ValueLang[at] = vlg;
+            ShowSliderPercent(at);
+        }
+
+        // A slider without a value text from the prop reads as a percentage.
+        private void ShowSliderPercent(int at)
+        {
+            if ((_registry.Flags[at] & FlagSlider) != 0 && _registry.SliderIsPercent(at)) _registry.Value[at] = _menu._strings.Percent(Mathf.RoundToInt(_registry.SliderFraction(at) * 100f));
+        }
+
+        // The player moved the slider of item `at` of registry place reg to `fraction` (0 to 1).
+        internal void MoveSlider(int hand, int reg, int at, float fraction)
+        {
+            float value = Mathf.Lerp(_registry.SliderMin[at], _registry.SliderMax[at], fraction);
+            if (value == _registry.SliderValue[at]) return;
+            _registry.SliderValue[at] = value;
+            ShowSliderPercent(at);
+            _registry.Prop[reg].PushSliderValue(_registry.ItemId[at], ModeName(hand), value);
+        }
+
+        public void SetItemSliderValue(BasisFreehandMenuShim prop, string menuId, string itemId, float value)
+        {
+            int reg, j;
+            if (!FindItemPlace(prop, menuId, itemId, out reg, out j)) return;
+            _registry.SliderValue[reg * MaxItems + j] = value;
+            ShowSliderPercent(reg * MaxItems + j);
+            for (int hand = 0; hand < 2; hand++) _menu._hands[hand].NetDirty = 1;   // (the others' copy of a slider page)
         }
 
         // The player's language changed: every text of every prop is picked again (and the page, if one is open, is laid out again).
@@ -290,6 +318,9 @@ namespace HVR.Freehand.Internal
         {
             int at = reg * MaxItems + j;
             _registry.Flags[at] = FreehandPropRegistry.ItemFlagBits(item);
+            _registry.SliderMin[at] = item.SliderMin;
+            _registry.SliderMax[at] = item.SliderMax;
+            _registry.SliderValue[at] = item.SliderValue;
             string icon = ItemIcon(item.Icon);
             _registry.Icon[at] = icon;
             _registry.IconAfter[at] = icon.Length > 0 ? " " + icon.Substring(0, icon.Length - 1) : "";

@@ -106,7 +106,7 @@ namespace HVR.Freehand.Internal
             }
             if (popped) _menu._nav.NewPage(hand);
             if (_menu._hands[hand].FavMask != _menu._bookmarkBar.FavMaskNow()) _menu._layout.Layout(hand);
-            if (_menu._nav.PageKind(hand) == KindProp && _menu._propHost._registry.Version[_menu._nav.PageArg(hand)] != _menu._hands[hand].PageVerSeen)
+            if (IsPropKind(_menu._nav.PageKind(hand)) && _menu._propHost._registry.Version[_menu._nav.PageArg(hand)] != _menu._hands[hand].PageVerSeen)
             {
                 _menu._hands[hand].PageVerSeen = _menu._propHost._registry.Version[_menu._nav.PageArg(hand)];   // the prop changed what the page shows (register, submenu, a label or flags with "set", the player's language): laid out again, the page, hover and animations stay
                 _menu._layout.Layout(hand);
@@ -308,7 +308,7 @@ namespace HVR.Freehand.Internal
             float e = _menu._nav.HoverEase(_menu._nav._anim01, slotIndex, _menu._hands[hand].Hover == slot);
             int tp = MainTheme;
             // inside a prop's own menu the hover colour is the prop's thematic colour (not on the item that opens the menu: that one is on the list of props)
-            if (_menu._nav.PageKind(hand) == KindProp && _menu._propHost._registry.HasTheme[_menu._nav.PageArg(hand)] == 1) tp = _menu._nav.PageArg(hand);
+            if (IsPropKind(_menu._nav.PageKind(hand)) && _menu._propHost._registry.HasTheme[_menu._nav.PageArg(hand)] == 1) tp = _menu._nav.PageArg(hand);
             // the bookmarks bar (the star, the triangles, the bookmarks) and the breadcrumb always have the colour of the player's own options, whatever menu is open
             if (_menu._bookmarkBar.IsFavSlot(slot) || slot == SlotStar || slot == SlotLeft || slot == SlotRight || _menu._crumbs.IsCrumbSlot(slot)) tp = MainTheme;
             Color hoverCol = new Color(_menu._propHost._registry.ThemeR[tp], _menu._propHost._registry.ThemeG[tp], _menu._propHost._registry.ThemeB[tp], 1f);

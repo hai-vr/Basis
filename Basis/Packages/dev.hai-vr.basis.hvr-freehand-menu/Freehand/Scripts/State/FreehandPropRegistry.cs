@@ -34,6 +34,7 @@ namespace HVR.Freehand.Internal
         public const int FlagCloseOnRelease = 16384;      // CloseMenuOnRelease: after a click, the menu closes when the button that clicked goes up
         public const int FlagIconLeft = 32768;            // IconLeftSide: the icon always on the left of the label
         public const int FlagIconRight = 65536;           // IconRightSide: the icon always on the right of the label (wins over FlagIconLeft)
+        public const int FlagSlider = 131072;             // FreehandItem.Slider: the item opens the slider page
         public const int FlagBig = 8192;                  // FreehandItem.CustomIcon: the item is a large icon and nothing else (UI/Widgets/FreehandBigIcons.cs)
 
         public const float ThemeL = 0.7875f;             // the OKLab lightness of the default hover colour: every thematic colour has it
@@ -77,6 +78,22 @@ namespace HVR.Freehand.Internal
         public readonly string[] IconAfter = new string[Regs * MaxItems];   // the same icon to put after the label: a space, then the icon; "" for none (FreehandLayoutEngine.IconOnRight)
         public readonly string[] BigIcon = new string[Regs * MaxItems];     // the name of the large icon of a FlagBig item, "" for none
         public readonly int[] Flags = new int[Regs * MaxItems];             // Flag* bits
+
+        public readonly float[] SliderMin = new float[Regs * MaxItems];     // of the FlagSlider items
+        public readonly float[] SliderMax = new float[Regs * MaxItems];
+        public readonly float[] SliderValue = new float[Regs * MaxItems];
+
+        // Where the disc of the slider of item `at` is, 0 to 1.
+        public float SliderFraction(int at)
+        {
+            return Mathf.Clamp01((SliderValue[at] - SliderMin[at]) / (SliderMax[at] - SliderMin[at]));
+        }
+
+        // No value text from the prop: the menu writes the percentage.
+        public bool SliderIsPercent(int at)
+        {
+            return ValueText[at].Length == 0 && ValueKey[at].Length == 0;
+        }
 
         // ---- the order of the props ----
         public readonly int[] Order = new int[MaxProps];          // registry places of the props, oldest first (see Sort)
@@ -257,6 +274,7 @@ namespace HVR.Freehand.Internal
             if (item.List == FreehandItemList.Down) bits |= FlagListDown;
             else if (item.List == FreehandItemList.Left) bits |= FlagListLeft;
             else if (item.List == FreehandItemList.Right) bits |= FlagListRight;
+            if (item.HasSlider) bits |= FlagSlider;
             if (!string.IsNullOrEmpty(item.CustomIcon)) bits = (bits | FlagBig | FlagCenter) & ~FlagCaption;   // a large icon is centred on its place and has no text at all
             return bits;
         }

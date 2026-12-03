@@ -8,6 +8,7 @@
         <type fullname="HVR.Freehand.FreehandMenu" preserve="all"/>
         <type fullname="HVR.Freehand.FreehandItem" preserve="all"/>
         <type fullname="HVR.Freehand.FreehandIconRef" preserve="all"/>
+        <type fullname="HVR.Freehand.FreehandSlider" preserve="all"/>
         <type fullname="HVR.Freehand.FreehandItemFlags" preserve="all"/>
         <type fullname="HVR.Freehand.FreehandMenuFlags" preserve="all"/>
         <type fullname="HVR.Freehand.FreehandLayout" preserve="all"/>

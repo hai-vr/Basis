@@ -456,7 +456,7 @@ namespace HVR.Freehand.Internal
                 pos = PutFloat(packet, pos, _menu._hands[hand].Radius);
                 pos = PutFloat(packet, pos, _menu._hands[hand].MScale);
                 int tp = MainTheme;
-                if (_menu._nav.PageKind(hand) == KindProp && _menu._propHost._registry.HasTheme[_menu._nav.PageArg(hand)] == 1) tp = _menu._nav.PageArg(hand);
+                if (IsPropKind(_menu._nav.PageKind(hand)) && _menu._propHost._registry.HasTheme[_menu._nav.PageArg(hand)] == 1) tp = _menu._nav.PageArg(hand);
                 pos = PutFloat(packet, pos, _menu._propHost._registry.ThemeR[tp]);
                 pos = PutFloat(packet, pos, _menu._propHost._registry.ThemeG[tp]);
                 pos = PutFloat(packet, pos, _menu._propHost._registry.ThemeB[tp]);
@@ -533,10 +533,10 @@ namespace HVR.Freehand.Internal
                     count++;
                 }
                 packet[countAt] = (byte)count;
-                if ((kind == KindSlider && (_menu._avatarRows.PageItem(hand) != null || _menu._favs.FavPageIndex(hand) >= 0)) || IsOptSlider(kind))
+                if ((kind == KindSlider && (_menu._avatarRows.PageItem(hand) != null || _menu._favs.FavPageIndex(hand) >= 0)) || (kind == KindPropSlider && _menu._bookmarkBar.PageSliderItem(hand) >= 0) || IsOptSlider(kind))
                 {
                     packet[pos++] = 1;   // the slider of this page: its value and where its < Back is (the line and the disc are drawn from them)
-                    pos = PutFloat(packet, pos, _menu._input[hand].Drag == 1 ? _menu._input[hand].DragFrac : (IsOptSlider(kind) ? _menu._settings.OptSliderGet(kind) / 100f : (_menu._favs.FavPageIndex(hand) >= 0 ? _menu._favs.FavFraction(_menu._favs.FavPageIndex(hand)) : _menu._slider.SliderFraction(_menu._avatarRows.PageItem(hand)))));
+                    pos = PutFloat(packet, pos, _menu._input[hand].Drag == 1 ? _menu._input[hand].DragFrac : (IsOptSlider(kind) ? _menu._settings.OptSliderGet(kind) / 100f : kind == KindPropSlider ? _menu._propHost._registry.SliderFraction(_menu._bookmarkBar.PageSliderItem(hand)) : (_menu._favs.FavPageIndex(hand) >= 0 ? _menu._favs.FavFraction(_menu._favs.FavPageIndex(hand)) : _menu._slider.SliderFraction(_menu._avatarRows.PageItem(hand)))));
                     pos = PutShort(packet, pos, _menu._nav._backX[hand * MaxDepth + _menu._hands[hand].Depth] + _menu._centering.StartShiftX(hand));
                     pos = PutShort(packet, pos, _menu._nav._backY[hand * MaxDepth + _menu._hands[hand].Depth] + _menu._centering.StartShiftY(hand));
                 }
