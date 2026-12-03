@@ -138,7 +138,7 @@ namespace HVR.Freehand.Internal
 
         internal void InitPages()
         {
-            _pages = new FreehandPage[30];
+            _pages = new FreehandPage[31];
             _pages[KindMain] = new FreehandMainPage(_menu);
             _pages[KindProps] = new FreehandPropsPage(_menu);
             _pages[KindProp] = new FreehandPropPage(_menu);
@@ -147,6 +147,7 @@ namespace HVR.Freehand.Internal
             _pages[KindLanguage] = new FreehandLanguagePage(_menu);
             _pages[KindAvatar] = new FreehandAvatarPage(_menu, KindAvatar);
             _pages[KindGroup] = new FreehandAvatarPage(_menu, KindGroup);
+            _pages[KindFolder] = new FreehandAvatarPage(_menu, KindFolder);
             _pages[KindShortcuts] = new FreehandAvatarPage(_menu, KindShortcuts);
             _pages[KindChoice] = new FreehandChoicePage(_menu);
             _pages[KindTextSize] = new FreehandTextSizePage(_menu, false);

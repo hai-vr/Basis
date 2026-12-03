@@ -114,7 +114,7 @@ namespace HVR.Freehand.Internal
             if (Time.time >= _menu._avatarRows._avRefreshAt[hand])
             {
                 int pk = _menu._nav.PageKind(hand);
-                if (pk == KindAvatar || pk == KindGroup || pk == KindShortcuts) _menu._avatarRows.RefreshRows(hand);
+                if (pk == KindAvatar || pk == KindGroup || pk == KindFolder || pk == KindShortcuts) _menu._avatarRows.RefreshRows(hand);
                 else if (pk == KindChoice || pk == KindSlider)
                 {
                     _menu._avatarRows._avRefreshAt[hand] = Time.time + 0.25f;

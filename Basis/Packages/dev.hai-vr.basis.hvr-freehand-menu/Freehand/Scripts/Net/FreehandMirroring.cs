@@ -184,7 +184,7 @@ namespace HVR.Freehand.Internal
         {
             int kind = _menu._nav.PageKind(hand);
             if (kind == KindAvatar || kind == KindSlider || kind == KindChoice) return true;
-            return kind == KindGroup && _menu._org.PageColl(hand) == CollAvatar;
+            return kind == KindFolder || (kind == KindGroup && _menu._org.PageColl(hand) == CollAvatar);
         }
 
         // A favourite that belongs to the Avatar menu: the Avatar page, one of its items' pages, or a group of the Avatar collection. With "Yes, except Avatar menu" the others do not see it in the row of bookmarks.
@@ -321,10 +321,10 @@ namespace HVR.Freehand.Internal
             if (kind == KindShare) return slot == 0 ? T_ShareDesc : _menu._settings.ShareKey(slot - 1);
             if (kind == KindAlyx) return slot == 0 ? T_AlyxDesc : (slot == 1 ? T_Off : T_On);   // the description too: the viewer reads it in their own language and wraps it themselves
             if (kind == KindTextColor) return slot == 3 ? T_Reset : -1;   // the description is sent as literal (wrapped) text
-            if ((kind == KindAvatar || kind == KindGroup || kind == KindShortcuts) && _menu._avatarRows._avItem[hand * MaxRows + slot] == null && _menu._org._avRowKind[hand * MaxRows + slot] == RowEdit) return T_EditMode;
+            if ((kind == KindAvatar || kind == KindGroup || kind == KindFolder || kind == KindShortcuts) && _menu._avatarRows._avItem[hand * MaxRows + slot] == null && _menu._org._avRowKind[hand * MaxRows + slot] == RowEdit) return T_EditMode;
             if (kind == KindShortcuts && _menu._avatarRows._avItem[hand * MaxRows + slot] == null && _menu._org._avRowKind[hand * MaxRows + slot] == RowEditSub) return T_EditModeSub;
-            if ((kind == KindAvatar || kind == KindGroup || kind == KindShortcuts) && _menu._avatarRows._avItem[hand * MaxRows + slot] == null && _menu._org._avRowKind[hand * MaxRows + slot] == RowReset) return T_ResetValues;
-            if ((kind == KindAvatar || kind == KindGroup || kind == KindShortcuts) && _menu._avatarRows._avItem[hand * MaxRows + slot] == null && _menu._org._avRowKind[hand * MaxRows + slot] == RowOther && _menu._avatarRows._avName[hand * MaxRows + slot] == _menu._translations.T(T_None)) return T_None;
+            if ((kind == KindAvatar || kind == KindGroup || kind == KindFolder || kind == KindShortcuts) && _menu._avatarRows._avItem[hand * MaxRows + slot] == null && _menu._org._avRowKind[hand * MaxRows + slot] == RowReset) return T_ResetValues;
+            if ((kind == KindAvatar || kind == KindGroup || kind == KindFolder || kind == KindShortcuts) && _menu._avatarRows._avItem[hand * MaxRows + slot] == null && _menu._org._avRowKind[hand * MaxRows + slot] == RowOther && _menu._avatarRows._avName[hand * MaxRows + slot] == _menu._translations.T(T_None)) return T_None;
             return -1;
         }
 

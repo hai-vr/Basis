@@ -117,6 +117,11 @@ namespace HVR.Freehand.Internal
             _avRefreshAt[hand] = Time.time + 0.25f;
             if (coll == CollFavourites) _menu._favs.ReadShortcuts(false);   // the setting favourites are read again when Basis says they changed
             int group = kind == KindGroup ? _menu._nav.PageArg(hand) : -1;
+            if (coll == CollAvatar && (kind == KindFolder || _menu._org._avByHierarchy))
+            {
+                RefreshHierarchyRows(hand, kind);
+                return;
+            }
             int topBase = coll * OrgMax;
             bool editRow = !(coll == CollFavourites && _menu._org._avEdit == 1);   // Change order and groups (Favourites > Edit mode) has no Edit mode row: the page already is edit mode, < Back leaves it
             int want;
@@ -178,11 +183,50 @@ namespace HVR.Freehand.Internal
                 SetRow(hand, lines, RowReset, _menu._translations.T(T_ResetValues), _menu._settings._resetHand == hand ? _menu._translations.T(T_AreYouSure) : "", null, -1, "", -1);
                 lines++;
             }
+            SetRowCount(hand, lines);
+        }
+
+        private void SetRowCount(int hand, int lines)
+        {
             if (lines != _avCount[hand])
             {
                 _avCount[hand] = lines;
                 if (_menu._hands[hand].Drawn == 1) _menu._layout.Layout(hand);
             }
+        }
+
+        // The Avatar page and the page of a folder, as the hierarchy of the avatar has them: the items of that level in hierarchy order; the Avatar page ends with Reset values. A group
+        // page that was open when the avatar turned out to have folders is empty.
+        private void RefreshHierarchyRows(int hand, int kind)
+        {
+            int folder = -1;
+            if (kind == KindFolder)
+            {
+                PageItem(hand);   // (finds the folder again when the items moved)
+                folder = _menu._nav.PageArg(hand);
+            }
+            bool resetRow = kind == KindAvatar;
+            bool shown = kind == KindAvatar || (kind == KindFolder && folder >= 0);
+            int cap = resetRow ? MaxRows - 2 : MaxRows - 1;   // (room for "+N")
+            int lines = 0;
+            int over = 0;
+            for (int i = 0; shown && i < _menu._org._avIdCount; i++)
+            {
+                if (_avAll[i] == null || _menu._org._avParent[i] != folder) continue;
+                if (lines < cap) lines = AddItemRow(hand, lines, _menu._org._avIdKey[i], -1);
+                else over++;
+            }
+            if (over > 0 || lines == 0)
+            {
+                SetRow(hand, lines, RowOther, over > 0 ? "+" + over : _menu._translations.T(T_None), "", null, -1, "", -1);
+                lines++;
+            }
+            if (resetRow)
+            {
+                SetRow(hand, lines, RowReset, _menu._translations.T(T_ResetValues), _menu._settings._resetHand == hand ? _menu._translations.T(T_AreYouSure) : "", null, -1, "", -1);
+                lines++;
+            }
+            SetRowCount(hand, lines);
         }
 
         internal void SetRow(int hand, int rowIndex, int kind, string name, string val, HVRVixxyMenuItem item, int avatarIndex, string key, int grp)
@@ -292,6 +336,11 @@ namespace HVR.Freehand.Internal
             if (_menu._org.OrgTopPage(hand) && _menu._org._avEdit == 1) return true;   // in edit mode the items are moved, not used
             if (rowKind == RowItem && _menu._org.KeyColl(_avKey[rowIndex]) == CollFavourites) return _menu._favs.ActivateFavourite(hand, slot);
             HVRVixxyMenuItem item = _avItem[rowIndex];
+            if (FreehandVixxy.IsFolder(item))
+            {
+                _menu._nav.OpenItemPage(hand, KindFolder, _avRowAi[rowIndex], _avKey[rowIndex], slot);
+                return true;
+            }
             if (item == null || !FreehandVixxy.HasControl(item)) return true;
             if (FreehandVixxy.IsSlider(item))
             {

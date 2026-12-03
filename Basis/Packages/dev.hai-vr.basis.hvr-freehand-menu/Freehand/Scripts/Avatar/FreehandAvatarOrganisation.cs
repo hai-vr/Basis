@@ -76,6 +76,10 @@ namespace HVR.Freehand.Internal
         internal string[] _avIdKey;                         // per item of _avAll (first OrgMax): its identifier ("avatar|TITLE", plus "|N" for the N-th later item with the same title)
         internal HVRVixxyMenuItem[] _avPrev;                // the items the identifiers were made for
         internal int _avIdCount;
+        internal int[] _avParent;                           // per item of _avAll (first OrgMax): the folder item it is in (the nearest one above it in the hierarchy), -1 for none
+        // At least one folder of the avatar has an item inside: the Avatar page is exactly the hierarchy of the avatar, with no edit mode and no groups. The player's own arrangement is
+        // neither shown nor changed (it comes back with an avatar without folders).
+        internal bool _avByHierarchy;
         internal string[] _topKey;                          // the top level of collection c in display order, from c * OrgMax: an item's identifier, "" for a group
         internal int[] _topGroup;                           // ... and the group of a group entry, -1 for an item
         internal int[] _topCount;                           // per collection: how many entries
@@ -106,6 +110,7 @@ namespace HVR.Freehand.Internal
             _avRowGroup = new int[2 * MaxRows];
             _avIdKey = new string[0];
             _avPrev = new HVRVixxyMenuItem[0];
+            _avParent = new int[OrgMax];
             _topKey = new string[Colls * OrgMax];
             _topGroup = new int[Colls * OrgMax];
             _topCount = new int[Colls];
@@ -339,7 +344,13 @@ namespace HVR.Freehand.Internal
             {
                 if (_menu._avatarRows._avAll[i] != _avPrev[i]) same = false;
             }
-            if (same) return;
+            bool wasByHierarchy = _avByHierarchy;
+            if (same)
+            {
+                ReadFolders(lim);   // (an item can be moved in the hierarchy, or get its control, without the list changing)
+                if (wasByHierarchy && !_avByHierarchy) SyncOrg(CollAvatar);
+                return;
+            }
             _avIdCount = lim;
             _avPrev = new HVRVixxyMenuItem[lim];
             _menu._avatarRows._avTitle = new string[lim];
@@ -363,7 +374,32 @@ namespace HVR.Freehand.Internal
                 }
                 _avIdKey[i] = "avatar|" + nm.Replace('|', '-').Replace('/', '-') + (same2 > 0 ? "|" + same2 : "");
             }
+            ReadFolders(lim);
             SyncOrg(CollAvatar);
+        }
+
+        private void ReadFolders(int count)
+        {
+            HVRVixxyMenuItem[] all = _menu._avatarRows._avAll;
+            _avByHierarchy = false;
+            for (int i = 0; i < count; i++)
+            {
+                _avParent[i] = -1;
+                if (all[i] == null) continue;
+                for (Transform t = all[i].transform.parent; t != null && _avParent[i] < 0; t = t.parent)
+                {
+                    if (!t.TryGetComponent(out HVRVixxyMenuItem above) || !FreehandVixxy.IsFolder(above)) continue;
+                    for (int k = 0; k < count; k++) if (all[k] == above) { _avParent[i] = k; break; }
+                }
+                if (_avParent[i] >= 0) _avByHierarchy = true;
+            }
+            if (_avByHierarchy && _editColl == CollAvatar) _avEdit = 0;
+        }
+
+        internal bool IsFolderKey(string key)
+        {
+            int i = AvatarIndexOf(key);
+            return i >= 0 && FreehandVixxy.IsFolder(_menu._avatarRows._avAll[i]);
         }
 
         // Reset values to defaults (second click), like the Reset to default button of the Avatar customization tab of the main menu: every item of the avatar that has a control takes the default
@@ -397,6 +433,7 @@ namespace HVR.Freehand.Internal
         // Brings the arrangement of collection c in line with its items: new items go to the end of the top level, items that are gone leave.
         internal void SyncOrg(int coll)
         {
+            if (coll == CollAvatar && _avByHierarchy) return;   // the saved arrangement is kept as it is
             int n = coll == CollAvatar ? _avIdCount : _menu._favs._shCount;
             if (n > 0)
             {
@@ -428,7 +465,7 @@ namespace HVR.Freehand.Internal
         internal int PageColl(int hand)
         {
             int kind = _menu._nav.PageKind(hand);
-            if (kind == KindAvatar) return CollAvatar;
+            if (kind == KindAvatar || kind == KindFolder) return CollAvatar;
             if (kind == KindShortcuts) return CollFavourites;
             if (kind == KindGroup)
             {
@@ -492,6 +529,8 @@ namespace HVR.Freehand.Internal
                 if (_avEdit == 1) return IconHandle + IconPen + IconFolder + _menu._avatarRows._avName[rowIndex] + (_groupOpen[group] == 1 ? IconOpen : IconClosed);   // the items are listed under it
                 return _menu._strings.Join(IconFolder, _menu._avatarRows._avName[rowIndex], SubIcon);                                                                      // a sub-menu
             }
+            HVRVixxyMenuItem item = rowKind == RowItem ? _menu._avatarRows._avItem[rowIndex] : null;
+            if (_avEdit == 0 && FreehandVixxy.IsFolder(item)) return _menu._strings.Join(IconFolder, _menu._avatarRows._avName[rowIndex], SubIcon);
             if (_avEdit == 1 && OrgTopPage(hand)) return (group >= 0 ? IconClose : "") + IconHandle + _menu._avatarRows._avName[rowIndex];
             return _menu._avatarRows._avName[rowIndex];
         }
@@ -500,7 +539,9 @@ namespace HVR.Freehand.Internal
         internal string AvatarNameOf(string key)
         {
             int avatarIndex = AvatarIndexOf(key);
-            return avatarIndex >= 0 && _menu._avatarRows._avAll[avatarIndex] != null ? Clean(_menu._avatarRows.AvatarTitle(_menu._avatarRows._avAll[avatarIndex]), MaxChars) : "";
+            if (avatarIndex < 0 || _menu._avatarRows._avAll[avatarIndex] == null) return "";
+            string name = Clean(_menu._avatarRows.AvatarTitle(_menu._avatarRows._avAll[avatarIndex]), MaxChars);
+            return FreehandVixxy.IsFolder(_menu._avatarRows._avAll[avatarIndex]) ? _menu._strings.Join(IconFolder, name) : name;
         }
 
         // ---- drag and drop ----

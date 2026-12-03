@@ -3,6 +3,7 @@
 // The menu holds it as _bookmarkBar.
 
 using System;
+using HVR.Vixxy;
 using UnityEngine;
 using static HVR.Freehand.Internal.FreehandLayoutEngine;
 using static HVR.Freehand.Internal.FreehandNavigation;
@@ -159,7 +160,8 @@ namespace HVR.Freehand.Internal
             if (_menu._org.IsGroupKey(key))
             {
                 _menu._favs.EnsureFresh();   // (the groups of favourites are arranged when the favourites are read)
-                return _menu._org.FindGroupKey(key) >= 0;
+                int group = _menu._org.FindGroupKey(key);
+                return group >= 0 && !(_menu._org._avByHierarchy && _menu._org._groupColl[group] == CollAvatar);   // (the avatar's own folders replace the groups)
             }
             if (key == KeyProps) return _menu._propHost._registry.OrderCount > 0;
             if (IsPropKey(key)) return FindPropKey(key) >= 0;
@@ -427,7 +429,8 @@ namespace HVR.Freehand.Internal
                 _menu._avatarRows.LoadItems();
                 int avatarIndex = _menu._org.AvatarIndexOf(key);
                 if (avatarIndex < 0 || _menu._avatarRows._avAll[avatarIndex] == null) return;
-                _menu._nav.PushPage(hand, FreehandVixxy.IsSlider(_menu._avatarRows._avAll[avatarIndex]) ? KindSlider : KindChoice, avatarIndex, key, anchorX, anchorY);
+                HVRVixxyMenuItem target = _menu._avatarRows._avAll[avatarIndex];
+                _menu._nav.PushPage(hand, FreehandVixxy.IsFolder(target) ? KindFolder : FreehandVixxy.IsSlider(target) ? KindSlider : KindChoice, avatarIndex, key, anchorX, anchorY);
             }
             else if (_menu._org.IsGroupKey(key))
             {
@@ -460,7 +463,13 @@ namespace HVR.Freehand.Internal
                 _menu._nav.PushPage(hand, KindDebug, -1, "", anchorX, anchorY);
             }
             else if (IsFavItemKey(key)) _menu._nav.PushPage(hand, KindShortcuts, -1, "", anchorX, anchorY);   // its parent is the Favourites page
-            else if (IsAvatarKey(key)) { _menu._avatarRows.LoadItems(); _menu._nav.PushPage(hand, KindAvatar, -1, "", anchorX, anchorY); }
+            else if (IsAvatarKey(key))
+            {
+                _menu._avatarRows.LoadItems();
+                _menu._nav.PushPage(hand, KindAvatar, -1, "", anchorX, anchorY);
+                int at = _menu._org.AvatarIndexOf(key);
+                if (at >= 0) PushFolders(hand, _menu._org._avParent[at], 0, anchorX, anchorY);
+            }
             else if (_menu._org.IsGroupKey(key))
             {
                 int fg = _menu._org.FindGroupKey(key);
@@ -486,6 +495,14 @@ namespace HVR.Freehand.Internal
                 for (int i = n - 1; i >= 0; i--) _menu._nav.PushPage(hand, KindProp, chain[i], "", anchorX, anchorY);
                 if (slider) _menu._nav.PushPage(hand, KindProp, propIndex, "", anchorX, anchorY);   // the menu that holds the item
             }
+        }
+
+        // The folders of the avatar down to `folder` (outermost first).
+        private void PushFolders(int hand, int folder, int depth, float anchorX, float anchorY)
+        {
+            if (folder < 0 || depth >= MaxDepth) return;
+            PushFolders(hand, _menu._org._avParent[folder], depth + 1, anchorX, anchorY);
+            _menu._nav.PushPage(hand, KindFolder, folder, _menu._org._avIdKey[folder], anchorX, anchorY);
         }
 
         // The menu of a prop that has the item opening the nested sub-menu in place `sub`, -1 when none (the prop changed its menu).

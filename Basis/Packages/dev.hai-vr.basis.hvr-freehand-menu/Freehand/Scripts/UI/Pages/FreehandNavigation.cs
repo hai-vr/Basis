@@ -50,6 +50,7 @@ namespace HVR.Freehand.Internal
         internal const int KindFavEdit = 23;                // Favourites > Edit mode: a description, Change order and groups (the Favourites page in edit mode), Remove favourites
         internal const int KindFavRemove = 24;              // Favourites > Edit mode > Remove favourites: each setting favourite, with a Remove button
         internal const int KindPropSlider = 29;             // the slider of a prop's item (page argument: the registry place of its menu; page key: FreehandBookmarkBar.PropSliderKey)
+        internal const int KindFolder = 30;                 // a folder of the avatar: a menu item with no control (page argument: its index in _avAll; page key: its identifier)
         internal const int KindGroup = 12;                  // a group of the Avatar page: its items (page argument: the group's place, checked against its identifier in _pageArgSeq)
 
         // ---- Animation timings and scales ----
@@ -138,9 +139,11 @@ namespace HVR.Freehand.Internal
                 if (item == null || !FreehandVixxy.HasControl(item)) return false;
                 return kind == KindSlider ? FreehandVixxy.IsSlider(item) : FreehandVixxy.ChoiceCount(item) >= 3;
             }
+            if (kind == KindFolder) return FreehandVixxy.IsFolder(_menu._avatarRows.PageItem(hand));
             if (kind == KindGroup)
             {
                 int group = _pageArg[hand * MaxDepth + d];
+                if (_menu._org._avByHierarchy && group >= 0 && group < MaxGroups && _menu._org._groupColl[group] == CollAvatar) return false;
                 return group >= 0 && group < MaxGroups && _menu._org._groupUsed[group] == 1 && _menu._org._groupId[group] == _pageArgSeq[hand * MaxDepth + d];
             }
             if (kind == KindPropSlider)
@@ -237,7 +240,7 @@ namespace HVR.Freehand.Internal
             if (_menu._org._avEdit == 1)
             {
                 int pk = PageKind(hand);
-                if ((pk != KindAvatar && pk != KindGroup && pk != KindShortcuts) || _menu._org.PageColl(hand) != _menu._org._editColl) _menu._org._avEdit = 0;
+                if ((pk != KindAvatar && pk != KindGroup && pk != KindFolder && pk != KindShortcuts) || _menu._org.PageColl(hand) != _menu._org._editColl) _menu._org._avEdit = 0;
             }
             _menu._hands[hand].NetDirty = 1;
             if (_menu._settings._resetHand == hand) _menu._settings._resetHand = -1;   // "Are you sure?" is gone once the page changes

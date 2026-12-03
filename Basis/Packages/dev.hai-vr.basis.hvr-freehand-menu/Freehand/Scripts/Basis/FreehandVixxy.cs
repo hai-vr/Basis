@@ -61,6 +61,13 @@ namespace HVR.Freehand.Internal
             return item != null && item.Control != null;
         }
 
+        // A menu item with no control attached is a folder: it shows the menu items below it in the hierarchy. (The item resolves its control only once the avatar is ready, so a
+        // control component on the same object counts before that.)
+        internal static bool IsFolder(HVRVixxyMenuItem item)
+        {
+            return item != null && item.Control == null && !item.TryGetComponent(out HVRVixxyControl _);
+        }
+
         internal static float DefaultValue(HVRVixxyMenuItem item)
         {
             return HasControl(item) ? item.Control.defaultValue : 0f;

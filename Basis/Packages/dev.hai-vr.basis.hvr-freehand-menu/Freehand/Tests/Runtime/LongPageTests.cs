@@ -33,6 +33,8 @@ namespace HVR.Freehand.Tests
             {
                 GameObject o = new GameObject("Item " + i.ToString("00"));
                 _objects.Add(o);
+                o.SetActive(false);   // (the Awake of a control needs an avatar)
+                o.AddComponent<HVRVixxyControl>();   // (without a control it would be a folder)
                 FreehandVixxy.Fake.Add(o.AddComponent<HVRVixxyMenuItem>());
             }
         }
@@ -44,6 +46,63 @@ namespace HVR.Freehand.Tests
             yield return _m.Open(R);
             yield return _m.ClickLabel("Avatar");
             yield return _m.Settle();
+        }
+
+        // An item of the fake avatar: a folder when it has no control component.
+        private Transform AvatarItem(string name, bool folder, Transform parent = null)
+        {
+            GameObject o = new GameObject(name);
+            _objects.Add(o);
+            o.transform.SetParent(parent, false);
+            if (!folder) o.SetActive(false);
+            if (!folder) o.AddComponent<HVRVixxyControl>();
+            FreehandVixxy.Fake.Add(o.AddComponent<HVRVixxyMenuItem>());
+            return o.transform;
+        }
+
+        [UnityTest]
+        public IEnumerator FoldersOfTheAvatar_AreTheLayout_AndThereIsNoEditMode()
+        {
+            FreehandVixxy.Fake = new List<HVRVixxyMenuItem>();
+            Transform clothes = AvatarItem("Clothes", true);
+            Transform hats = AvatarItem("Hats", true, clothes);
+            AvatarItem("Cap", false, hats);
+            AvatarItem("Shirt", false, clothes);
+            AvatarItem("Ears", false);
+            yield return MenuHarness.Create(false, m => _m = m);
+            yield return _m.Open(R);
+            yield return _m.ClickLabel("Avatar");
+            Assert.AreEqual(3, _m.ItemLabels(R).Count, _m.Describe(R));   // Clothes, Ears, Reset values: no Edit mode row
+            Assert.IsNull(_m.FindLabel(R, "Shirt"), _m.Describe(R));
+            Assert.IsNull(_m.FindLabel(R, "Edit mode"), _m.Describe(R));
+            yield return _m.ClickSlot(0);   // Clothes
+            StringAssert.Contains("Clothes", _m.Title(R), _m.Describe(R));
+            Assert.AreEqual(2, _m.ItemLabels(R).Count, _m.Describe(R));
+            Assert.IsNotNull(_m.FindLabel(R, "Shirt"), _m.Describe(R));
+            yield return _m.ClickSlot(0);   // Hats
+            Assert.IsNotNull(_m.FindLabel(R, "Cap"), _m.Describe(R));
+
+            FreehandMenuCore menu = _m.Menu;
+            string key = menu._bookmarkBar.PageKey(R);
+            Assert.IsTrue(menu._bookmarkBar.FavAvailable(key), key);
+            Assert.Greater(menu._mirror.BuildMenuPacket(R, true).Length, 0);
+            yield return _m.ClickSlot(MenuHarness.SlotBack);
+            Assert.IsNotNull(_m.FindLabel(R, "Shirt"), _m.Describe(R));
+        }
+
+        [UnityTest]
+        public IEnumerator AnEmptyFolder_KeepsTheEditMode()
+        {
+            FreehandVixxy.Fake = new List<HVRVixxyMenuItem>();
+            AvatarItem("Empty", true);
+            AvatarItem("Ears", false);
+            yield return MenuHarness.Create(false, m => _m = m);
+            yield return _m.Open(R);
+            yield return _m.ClickLabel("Avatar");
+            Assert.AreEqual(4, _m.ItemLabels(R).Count, _m.Describe(R));   // Edit mode, Empty, Ears, Reset values
+            yield return _m.ClickSlot(1);
+            StringAssert.Contains("Empty", _m.Title(R), _m.Describe(R));
+            Assert.IsNotNull(_m.FindLabel(R, "None"), _m.Describe(R));
         }
 
         [UnityTest]

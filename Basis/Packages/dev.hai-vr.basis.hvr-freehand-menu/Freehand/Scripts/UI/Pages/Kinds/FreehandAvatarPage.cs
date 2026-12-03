@@ -37,6 +37,7 @@ namespace HVR.Freehand.Internal
             }
             HVRVixxyMenuItem item = m._avatarRows._avItem[hand * MaxRows + i];
             if (item == null) return FlagCenter | FlagNoClick;
+            if (FreehandVixxy.IsFolder(item)) return m._org._avEdit == 1 ? 0 : FlagCenter;   // a folder: drawn like a group
             if (!FreehandVixxy.HasControl(item)) return FlagNoClick;
             return 0;
         }
@@ -48,6 +49,7 @@ namespace HVR.Freehand.Internal
         {
             if (_kind == KindShortcuts) return m._org.FavOrderPage(hand) ? KeyFavOrder : KeyShortcuts;
             if (_kind == KindAvatar) return KeyAvatars;
+            if (_kind == KindFolder) return m._nav.CurrentPageKey(hand);
             int group = m._nav.PageArg(hand);   // a group
             return group >= 0 && group < MaxGroups && m._org._groupUsed[group] == 1 ? m._org.GroupKey(group) : "";
         }
