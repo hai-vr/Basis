@@ -122,7 +122,7 @@ namespace HVR.Freehand.Internal
         {
             string key = PropKeyTextIn(reg, _menu._propHost._registry.TitleKey[reg], source);
             if (key == null) return null;
-            string t = _menu._propHost.PropText(key, MaxPropChars);
+            string t = _menu._menus.ShownText(key, MaxPropChars);
             return idx == 0 ? t : t + " #" + (idx + 1);
         }
 
@@ -172,18 +172,18 @@ namespace HVR.Freehand.Internal
                     if (at < 0 || _menu._propHost._registry.ValueKey[at].Length == 0) return null;
                     reg = at / MaxItems;
                     string value = PropKeyTextIn(reg, _menu._propHost._registry.ValueKey[at], source);
-                    return value == null ? null : _menu._propHost.PropText(value, MaxPropChars);
+                    return value == null ? null : _menu._menus.ShownText(value, MaxPropChars);
                 }
                 if (kind != KindProp) return null;
                 reg = _menu._nav.PageArg(hand);
-                int pi = reg * MaxItems + _menu._propHost.RealItem(hand, slot);
+                int pi = reg * MaxItems + _menu._menus.RealItem(hand, slot);
                 if ((_menu._propHost._registry.Flags[pi] & FlagBig) != 0) return null;
                 bool valueArrow = (_menu._propHost._registry.Flags[pi] & FlagOpens) != 0 && (_menu._propHost._registry.Flags[pi] & FlagCaption) == 0 && _menu._layout.PageLayout(hand) == LaySettings && _menu._propHost._registry.Value[pi].Length > 0;
                 if (_menu._propHost._registry.LabelRaw[pi].Length > 0) return null;
                 string labelText = PropKeyTextIn(reg, _menu._propHost._registry.LabelKey[pi], source);
                 if (labelText == null) return null;
                 string sub = (_menu._propHost._registry.Flags[pi] & FlagOpens) != 0 && !valueArrow ? SubIcon : "";
-                string text = _menu._propHost.PropText(labelText, MaxPropChars);
+                string text = _menu._menus.ShownText(labelText, MaxPropChars);
                 if (_menu._propHost._registry.Icon[pi].Length > 0 && _menu._layout.IconOnRight(hand, slot, _menu._propHost._registry.Flags[pi])) return _menu._strings.Join(text, _menu._propHost._registry.IconAfter[pi], sub);   // (same side as FreehandPropPage.Label)
                 return _menu._strings.Join(_menu._propHost._registry.Icon[pi], text, sub);
             }
@@ -198,7 +198,7 @@ namespace HVR.Freehand.Internal
                 if (at < 0 || _menu._propHost._registry.LabelRaw[at].Length > 0) return null;
                 reg = at / MaxItems;
                 string own = PropKeyTextIn(reg, _menu._propHost._registry.LabelKey[at], source);
-                return own == null ? null : _menu._strings.Join(_menu._propHost.PropText(own, MaxPropChars), crumb ? SubIcon : "");
+                return own == null ? null : _menu._strings.Join(_menu._menus.ShownText(own, MaxPropChars), crumb ? SubIcon : "");
             }
             if (key == null || key.Length == 0 || !_menu._bookmarkBar.IsPropKey(key)) return null;
             int propIndex = _menu._bookmarkBar.FindPropKey(key);
@@ -215,12 +215,12 @@ namespace HVR.Freehand.Internal
             reg = -1;
             if (slot >= SlotBack || _menu._nav.PageKind(hand) != KindProp || slot >= _menu._router.ItemCount(hand)) return null;
             reg = _menu._nav.PageArg(hand);
-            int pi = reg * MaxItems + _menu._propHost.RealItem(hand, slot);
+            int pi = reg * MaxItems + _menu._menus.RealItem(hand, slot);
             FreehandPropRegistry r = _menu._propHost._registry;
             if (r.ValueKey[pi].Length == 0) return null;
             string text = PropKeyTextIn(reg, r.ValueKey[pi], source);
             if (text == null) return null;
-            string v = _menu._propHost.PropText(text, MaxPropChars);
+            string v = _menu._menus.ShownText(text, MaxPropChars);
             if ((r.Flags[pi] & FlagCaption) != 0) return v;
             if (_menu._layout.PageLayout(hand) != LaySettings) return "";
             return _menu._strings.Join(v, v.Length > 0 && (r.Flags[pi] & FlagOpens) != 0 ? SubIcon : "");
@@ -280,8 +280,8 @@ namespace HVR.Freehand.Internal
             for (int reg = 0; reg < Regs; reg++)
             {
                 if (_menu._propHost._registry.Prop[reg] == null || OwnerOfReg(reg) != i) continue;
-                _menu._propHost.ResolveTitle(reg);
-                for (int j = 0; j < _menu._propHost._registry.Count[reg]; j++) _menu._propHost.ResolveItem(reg, j);
+                _menu._menus.ResolveTitle(reg);
+                for (int j = 0; j < _menu._propHost._registry.Count[reg]; j++) _menu._menus.ResolveItem(reg, j);
                 _menu._propHost._registry.Version[reg]++;
             }
         }

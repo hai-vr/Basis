@@ -25,33 +25,24 @@ namespace HVR.Freehand.Internal
         internal const int KindMain = 0;
         internal const int KindProps = 1;                   // the list of the registered props
         internal const int KindProp = 2;                    // a prop's sub-menu (page argument: its registry slot)
-        internal const int KindOptions = 3;
-        internal const int KindLanguage = 4;
         internal const int KindAvatar = 5;                  // "Avatar": the Vixxy menu items of the local avatar
         internal const int KindChoice = 6;                  // the values of one Avatar item that has three or more (page argument: its row)
-        internal const int KindTextSize = 7;                // the four sizes of the Text size option
-        internal const int KindTextSizeDesktop = 25;        // the four sizes of the Text size (Non-VR) option
         internal const int KindSlider = 8;                  // a slider of Avatar: < Back, the percentage, and a horizontal line with a disc (page argument: its row)
-        internal const int KindSnap = 9;                    // the choices of the Snap sliders option
-        internal const int KindDebug = 10;                  // "Debug": debugging pages
         internal const int KindFavPaths = 11;               // "Favourite paths": the technical path saved for each favourite, one per line
         internal const int KindShortcuts = 13;              // "Favourites": the ON / OFF setting favourites of Basis
-        internal const int KindBookmarks = 14;              // the three choices of the Bookmarks option: Editable, Shown, Hidden
-        internal const int KindAppearance = 16;             // "Appearance": text size, colour, brightness and shadow, text background opacity, background opacity, centring, item order, root title, close button
         internal const int KindTextColor = 21;              // Text colour: a hue ring, a chroma slider and Reset to defaults
         internal const int KindColorTest = 22;              // Debug > Colour picker: the colour picker with all three components (lightness, chroma, hue); it changes nothing
         internal const int KindBrightSlider = 20;           // the slider of the Text brightness option
         internal const int KindShadowSlider = 19;           // the slider of the Text shadow option
-        internal const int KindShare = 18;                  // Show menu to other users: a description and three choices
-        internal const int KindAlyx = 26;                   // Alyx-style weapon switch (hold-and-release): a description, OFF and ON
         internal const int KindBgSlider = 17;               // the slider of the Text background opacity option (as a KindSlider page, without an Avatar item)
         internal const int KindMenuBgSlider = 27;           // the slider of the Background opacity option
-        internal const int KindContentLanguage = 28;        // User-content language: a description and the four choices
         internal const int KindFavEdit = 23;                // Favourites > Edit mode: a description, Change order and groups (the Favourites page in edit mode), Remove favourites
         internal const int KindFavRemove = 24;              // Favourites > Edit mode > Remove favourites: each setting favourite, with a Remove button
         internal const int KindPropSlider = 29;             // the slider of a prop's item (page argument: the registry place of its menu; page key: FreehandBookmarkBar.PropSliderKey)
         internal const int KindFolder = 30;                 // a folder of the avatar: a menu item with no control (page argument: its index in _avAll; page key: its identifier)
         internal const int KindGroup = 12;                  // a group of the Avatar page: its items (page argument: the group's place, checked against its identifier in _pageArgSeq)
+        internal const int KindOwn = 31;                    // one of the menu's own menus built through the private API (Menus/FreehandOwnMenus.cs: Options, Appearance, Debug, Language...; page argument: its registry place)
+        internal const int Kinds = 32;                      // (the page kinds are numbered below this; the numbers of the pages that became KindOwn are free)
 
         // ---- Animation timings and scales ----
         internal const float TitleScale = 1.5f;             // the title of a sub-menu is drawn this much bigger than the items (animated from 1 on entering, back to 1 on leaving)
@@ -181,7 +172,7 @@ namespace HVR.Freehand.Internal
         {
             int d = _menu._hands[hand].Depth + 1;
             if (d >= MaxDepth) return;
-            if (IsPropKind(kind) && arg < 0) return;   // a prop page needs its prop
+            if ((IsPropKind(kind) || kind == KindOwn) && arg < 0) return;   // a prop page needs its prop, one of our own menus its place
             int at = hand * MaxDepth + d;
             _kind[at] = kind;
             _pageArg[at] = arg;

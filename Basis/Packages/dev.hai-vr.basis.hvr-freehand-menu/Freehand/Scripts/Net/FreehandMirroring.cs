@@ -309,17 +309,11 @@ namespace HVR.Freehand.Internal
             }
             if (slot == SlotTitle) return kind == KindMain ? T_FreehandMenu : _menu._bookmarkBar.KeyTextKey(_menu._bookmarkBar.PageKey(hand));
             if (slot >= _menu._router.ItemCount(hand)) return -1;
-            if (kind == KindDebug) return FreehandDebugPage.LabelKey(slot);
-            if (kind == KindContentLanguage) return slot == 0 ? T_ContentLangDesc : _menu._settings.ContentLanguageKey(slot - 1);
+            if (kind == KindOwn) return _menu._menus.OwnItemAt(hand, slot)?.TextKeyAt(hand, slot) ?? -1;   // our own menus: each item says (Menus/FreehandOwnMenu.cs)
             if (kind == KindFavPaths) return _menu._bookmarkBar._bookmarks.Count == 0 ? T_None : -1;
             if (kind == KindFavEdit) return slot == 0 ? _menu._settings.FavEditDescKey() : (slot == 1 ? T_FavOrderSub : T_FavRemoveSub);   // (the description: the sender's VR / desktop text, read in the viewer's language)
             if (kind == KindFavRemove) return _menu._favs._shCount == 0 ? T_None : -1;   // the favourites' titles are sent as they are
             if (kind == KindMain) return slot == 0 ? T_AvatarSub : (slot == 1 ? T_OptionsSub : (slot == 2 ? T_PropsSub : (slot == 3 ? T_ShortcutsSub : -1)));
-            if (kind == KindOptions || kind == KindAppearance) return _menu._settings.OptionLabelKey(_menu._settings.OptionOf(kind, slot));
-            if (kind == KindSnap) return _menu._settings.SnapKey(_menu._settings.SnapModeAt(slot));
-            if (kind == KindBookmarks) return _menu._settings.BookmarksKey(slot);
-            if (kind == KindShare) return slot == 0 ? T_ShareDesc : _menu._settings.ShareKey(slot - 1);
-            if (kind == KindAlyx) return slot == 0 ? T_AlyxDesc : (slot == 1 ? T_Off : T_On);   // the description too: the viewer reads it in their own language and wraps it themselves
             if (kind == KindTextColor) return slot == 3 ? T_Reset : -1;   // the description is sent as literal (wrapped) text
             if ((kind == KindAvatar || kind == KindGroup || kind == KindFolder || kind == KindShortcuts) && _menu._avatarRows._avItem[hand * MaxRows + slot] == null && _menu._org._avRowKind[hand * MaxRows + slot] == RowEdit) return T_EditMode;
             if (kind == KindShortcuts && _menu._avatarRows._avItem[hand * MaxRows + slot] == null && _menu._org._avRowKind[hand * MaxRows + slot] == RowEditSub) return T_EditModeSub;
@@ -334,9 +328,8 @@ namespace HVR.Freehand.Internal
             if (_menu._nav.PageKind(hand) == KindFavRemove) return _menu._favs._shCount > 0 ? T_Remove : -1;
             if (_menu._org.OrgTopPage(hand) && slot < _menu._avatarRows._avCount[hand] && _menu._org._avRowKind[hand * MaxRows + slot] == RowReset) return _menu._settings._resetHand == hand ? T_AreYouSure : -1;
             if (_menu._org.OrgTopPage(hand)) return slot < _menu._avatarRows._avCount[hand] && _menu._org._avRowKind[hand * MaxRows + slot] == RowEdit ? (_menu._org._avEdit == 1 ? T_On : T_Off) : -1;
-            if (_menu._nav.PageKind(hand) == KindDebug) return slot == FreehandDebugPage.RowReset && _menu._settings._resetHand == hand ? T_AreYouSure : -1;
-            if (_menu._nav.PageKind(hand) != KindOptions && _menu._nav.PageKind(hand) != KindAppearance) return -1;
-            return _menu._settings.OptionValueKey(_menu._settings.OptionOf(_menu._nav.PageKind(hand), slot));
+            if (_menu._nav.PageKind(hand) == KindOwn) return _menu._menus.OwnItemAt(hand, slot)?.ValueKeyAt(hand, slot) ?? -1;
+            return -1;
         }
 
         // A prop's text goes with its translations (see FreehandPacket.PutTranslations): its default and its text in each language the prop has, without the radio icon. What THIS player reads

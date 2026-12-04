@@ -31,7 +31,7 @@ namespace HVR.Freehand.Internal
                 m._avatarRows.LoadItems();
                 m._nav.OpenPage(hand, KindAvatar, -1, slot);
             }
-            else if (slot == SlotOptions) m._nav.OpenPage(hand, KindOptions, -1, slot);
+            else if (slot == SlotOptions) m._own.Open(hand, m._own.Options, slot);
             else if (slot == SlotShortcuts) m._nav.OpenPage(hand, KindShortcuts, -1, slot);
             else if (slot == SlotProps && m._propHost._registry.OrderCount > 0) m._nav.OpenPage(hand, KindProps, -1, slot);
             return true;

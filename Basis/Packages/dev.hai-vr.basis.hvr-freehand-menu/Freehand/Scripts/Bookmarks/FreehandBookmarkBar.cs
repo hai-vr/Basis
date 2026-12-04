@@ -216,26 +216,17 @@ namespace HVR.Freehand.Internal
         // The translation key of the name of one of our own pages, -1 for an Avatar or a prop page (their names are literal).
         internal int KeyTextKey(string key)
         {
+            FreehandOwnMenu own = _menu._own.FindByKey(key);
+            if (own != null) return own.TitleText;   // a menu built through the private API (Menus/FreehandOwnMenus.cs)
             if (key == KeyMain) return T_Freehand;
             if (key == KeyProps) return T_Props;
-            if (key == KeyOptions) return T_Options;
             if (key == KeyShortcuts) return T_Shortcuts;
             if (key == KeyAvatars) return T_Avatar;
-            if (key == KeyTextSize) return T_TextSize;
-            if (key == KeyTextSizeDesktop) return T_TextSizeDesktop;
-            if (key == KeyAppearance) return T_Appearance;
-            if (key == KeyShare) return T_ShareMenu;
-            if (key == KeyAlyx) return T_HoldClick;
             if (key == KeyBackground) return T_Background;
             if (key == KeyMenuBackground) return T_MenuBackground;
             if (key == KeyShadow) return T_Shadow;
             if (key == KeyBright) return T_Brightness;
             if (key == KeyTextColor) return T_TextColor;
-            if (key == KeySnap) return T_Snap;
-            if (key == KeyBookmarks) return T_Lock;
-            if (key == KeyLanguage) return T_Language;
-            if (key == KeyContentLanguage) return T_ContentLang;
-            if (key == KeyDebug) return T_Debug;
             if (key == KeyFavPaths) return T_FavPaths;
             if (key == KeyColorTest) return T_ColorPicker;
             if (key == KeyFavEdit) return T_EditMode;
@@ -387,25 +378,21 @@ namespace HVR.Freehand.Internal
                 _menu._nav.NewPage(hand);
                 return;
             }
+            FreehandOwnMenu own = _menu._own.FindByKey(key);
+            if (own != null)
+            {
+                _menu._own.PushParents(hand, own, anchorX, anchorY);   // so that < Back leads to the parent of the page, not to the main menu
+                _menu._own.OpenAt(hand, own, anchorX, anchorY);
+                return;
+            }
             PushAncestors(hand, key, anchorX, anchorY);   // so that < Back leads to the parent of the page, not to the main menu
             if (key == KeyProps) _menu._nav.OpenPageAt(hand, KindProps, -1, anchorX, anchorY);
-            else if (key == KeyOptions) _menu._nav.OpenPageAt(hand, KindOptions, -1, anchorX, anchorY);
             else if (key == KeyShortcuts) _menu._nav.OpenPageAt(hand, KindShortcuts, -1, anchorX, anchorY);
-            else if (key == KeyTextSize) _menu._nav.OpenPageAt(hand, KindTextSize, -1, anchorX, anchorY);
-            else if (key == KeyTextSizeDesktop) _menu._nav.OpenPageAt(hand, KindTextSizeDesktop, -1, anchorX, anchorY);
-            else if (key == KeyAppearance) _menu._nav.OpenPageAt(hand, KindAppearance, -1, anchorX, anchorY);
-            else if (key == KeyShare) _menu._nav.OpenPageAt(hand, KindShare, -1, anchorX, anchorY);
-            else if (key == KeyAlyx) _menu._nav.OpenPageAt(hand, KindAlyx, -1, anchorX, anchorY);
             else if (key == KeyBackground) _menu._nav.OpenPageAt(hand, KindBgSlider, -1, anchorX, anchorY);
             else if (key == KeyMenuBackground) _menu._nav.OpenPageAt(hand, KindMenuBgSlider, -1, anchorX, anchorY);
             else if (key == KeyShadow) _menu._nav.OpenPageAt(hand, KindShadowSlider, -1, anchorX, anchorY);
             else if (key == KeyBright) _menu._nav.OpenPageAt(hand, KindBrightSlider, -1, anchorX, anchorY);
             else if (key == KeyTextColor) _menu._nav.OpenPageAt(hand, KindTextColor, -1, anchorX, anchorY);
-            else if (key == KeySnap) _menu._nav.OpenPageAt(hand, KindSnap, -1, anchorX, anchorY);
-            else if (key == KeyBookmarks) _menu._nav.OpenPageAt(hand, KindBookmarks, -1, anchorX, anchorY);
-            else if (key == KeyLanguage) _menu._nav.OpenPageAt(hand, KindLanguage, -1, anchorX, anchorY);
-            else if (key == KeyContentLanguage) _menu._nav.OpenPageAt(hand, KindContentLanguage, -1, anchorX, anchorY);
-            else if (key == KeyDebug) _menu._nav.OpenPageAt(hand, KindDebug, -1, anchorX, anchorY);
             else if (key == KeyFavPaths) _menu._nav.OpenPageAt(hand, KindFavPaths, -1, anchorX, anchorY);
             else if (key == KeyColorTest) _menu._nav.OpenPageAt(hand, KindColorTest, -1, anchorX, anchorY);
             else if (key == KeyFavEdit) _menu._nav.OpenPageAt(hand, KindFavEdit, -1, anchorX, anchorY);
@@ -445,22 +432,19 @@ namespace HVR.Freehand.Internal
         // so that < Back on the page opened from the bookmarks bar goes to its parent like when it was opened by hand.
         internal void PushAncestors(int hand, string key, float anchorX, float anchorY)
         {
-            if (key == KeyTextSize || key == KeyTextSizeDesktop || key == KeyBackground || key == KeyMenuBackground || key == KeyShadow || key == KeyBright || key == KeyTextColor)
+            if (key == KeyBackground || key == KeyMenuBackground || key == KeyShadow || key == KeyBright || key == KeyTextColor)
             {
-                _menu._nav.PushPage(hand, KindOptions, -1, "", anchorX, anchorY);
-                _menu._nav.PushPage(hand, KindAppearance, -1, "", anchorX, anchorY);
+                _menu._own.PushParents(hand, _menu._own.TextSize, anchorX, anchorY);   // Options, Appearance (the parents of Text size, as of every page of Appearance)
             }
-            else if (key == KeyAppearance || key == KeyShare || key == KeyAlyx || key == KeySnap || key == KeyBookmarks || key == KeyDebug || key == KeyContentLanguage) _menu._nav.PushPage(hand, KindOptions, -1, "", anchorX, anchorY);
             else if (key == KeyFavEdit) _menu._nav.PushPage(hand, KindShortcuts, -1, "", anchorX, anchorY);
             else if (key == KeyFavOrder || key == KeyFavRemove)
             {
                 _menu._nav.PushPage(hand, KindShortcuts, -1, "", anchorX, anchorY);
                 _menu._nav.PushPage(hand, KindFavEdit, -1, "", anchorX, anchorY);
             }
-            else if (key == KeyFavPaths || key == KeyColorTest || key == KeyLanguage)
+            else if (key == KeyFavPaths || key == KeyColorTest)
             {
-                _menu._nav.PushPage(hand, KindOptions, -1, "", anchorX, anchorY);
-                _menu._nav.PushPage(hand, KindDebug, -1, "", anchorX, anchorY);
+                _menu._own.PushParents(hand, _menu._own.Language, anchorX, anchorY);   // (Options, Debug)
             }
             else if (IsFavItemKey(key)) _menu._nav.PushPage(hand, KindShortcuts, -1, "", anchorX, anchorY);   // its parent is the Favourites page
             else if (IsAvatarKey(key))

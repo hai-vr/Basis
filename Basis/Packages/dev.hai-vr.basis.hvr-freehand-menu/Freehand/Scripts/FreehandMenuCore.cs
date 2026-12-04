@@ -21,7 +21,8 @@ namespace HVR.Freehand.Internal
     // The main menu is a "Non-balanced Up-to-Down Radial" (layout "updown"): its Up list is Avatar, Options, Props (Props keeps its room while it is not shown), its Down list is three empty items that cannot be clicked, its Left list is "Favourites" (the ON / OFF setting favourites of Basis, Avatar/FreehandFavouritesRows.cs; they can be reordered and grouped like the Avatar items).
     //
     // THE API: other code talks to the menu through BasisFreehandMenuShim (namespace HVR.Freehand; the documentation is SHIM.md). The shim hands the menu typed specs (FreehandMenuSpec,
-    //  FreehandItemSpec) through IFreehandMenuHost, which FreehandPropHost implements (Props/FreehandPropHost.cs); everything is local to the client. The menu is an "updown" menu whose "Props" item lists the
+    //  FreehandItemSpec) through IFreehandMenuHost, which FreehandPropHost implements (Props/FreehandPropHost.cs); everything is local to the client. FreehandPropHost passes them to the
+    //  private API that builds every menu (Menus/FreehandMenuApi.cs, _menus), which also builds the menu's own Options pages from the same specs (Menus/FreehandOwnMenus.cs, _own). The menu is an "updown" menu whose "Props" item lists the
     //  registered roots (oldest first); a root opens its items. Activating an item is reported to the shim, which gives the owner a FreehandHand (LeftHand, RightHand or NonHand).
     //  Roots, items, layouts, item flags, icons, colours, limits (16 items, 256 characters per text, 8 roots, 32 nested sub-menus, 5 levels) and the world anchor are described in SHIM.md.
     //  Roots whose owner object was destroyed are dropped by the menu twice a second (FreehandPropHost.ExpireProps).
@@ -105,6 +106,8 @@ namespace HVR.Freehand.Internal
         internal FreehandAvatarOrganisation _org;
         internal FreehandAvatarRows _avatarRows;
         internal FreehandGroupNaming _naming;
+        internal FreehandMenuApi _menus;         // the private API every menu is built with: the props' and our own
+        internal FreehandOwnMenus _own;          // our own menus built with it (Options and its pages)
         internal FreehandPropHost _propHost;
         internal FreehandPropHost Host { get { return _propHost; } }   // (the tests reach the API of the props through it)
         internal FreehandPropText _propText;
@@ -136,6 +139,8 @@ namespace HVR.Freehand.Internal
             _org = new FreehandAvatarOrganisation(this);
             _avatarRows = new FreehandAvatarRows(this);
             _naming = new FreehandGroupNaming(this);
+            _menus = new FreehandMenuApi(this);
+            _own = new FreehandOwnMenus(this);
             _propHost = new FreehandPropHost(this);
             _propText = new FreehandPropText(this);
             _propEvents = new FreehandPropEvents(this);
@@ -171,6 +176,7 @@ namespace HVR.Freehand.Internal
                 _hands[hand].Hover = -1;
             }
             _translations = new FreehandTranslations();   // (the texts come from the framework's localization)
+            _own.Build();                                  // our own menus, through the same API as the props' (needs the registry and the translations)
             _view.EnsureFrameworkFonts();
             _view.FontSetArrived = OnFontSetArrived;
             _view.UseHongKongForms(HongKongStyle);                                 // (nothing is loaded or drawn yet)
@@ -204,7 +210,7 @@ namespace HVR.Freehand.Internal
         private void OnFrameworkLanguageChanged()
         {
             if (_translations == null || !_translations.Sync()) return;
-            _propHost.OnLanguageChanged();
+            _menus.OnLanguageChanged();
             _view?.EnsureFrameworkFonts();
             FollowGlyphStyle();   // (what the framework resolves "Auto" to follows its language)
             _view?.NeedFontSet(FreehandTranslations.LangSet(_translations.Lang));

@@ -176,7 +176,7 @@ namespace HVR.Freehand.Internal
             if (_menu._nav.PageKind(hand) != KindProp) return false;
             int propIndex = _menu._nav.PageArg(hand);
             if (_menu._propHost._registry.Prop[propIndex] == null) return false;
-            string name = _menu._propHost._registry.BigIcon[propIndex * MaxItems + _menu._propHost.RealItem(hand, slot)];
+            string name = _menu._propHost._registry.BigIcon[propIndex * MaxItems + _menu._menus.RealItem(hand, slot)];
             if (name.Length == 0) return false;
             int owner = _menu._propHost._registry.Owner[propIndex];
             int icon = FindIcon(owner, name);

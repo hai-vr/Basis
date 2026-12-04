@@ -369,7 +369,7 @@ namespace HVR.Freehand.Internal
         private bool PropItemClosesOnRelease(int hand, int slot)
         {
             if (_menu._nav.PageKind(hand) != KindProp || !_menu._nav.PageValid(hand) || slot >= SlotBack || slot >= _menu._router.ItemCount(hand)) return false;
-            int at = _menu._nav.PageArg(hand) * FreehandPropHost.MaxItems + _menu._propHost.RealItem(hand, slot);
+            int at = _menu._nav.PageArg(hand) * FreehandPropHost.MaxItems + _menu._menus.RealItem(hand, slot);
             int flags = _menu._propHost._registry.Flags[at];
             return (flags & (FreehandPropRegistry.FlagCloseOnRelease | FreehandPropRegistry.FlagNoClick | FreehandPropRegistry.FlagSub | FreehandPropRegistry.FlagSlider | FreehandPropRegistry.FlagHidden | FreehandPropRegistry.FlagInvisible)) == FreehandPropRegistry.FlagCloseOnRelease;
         }

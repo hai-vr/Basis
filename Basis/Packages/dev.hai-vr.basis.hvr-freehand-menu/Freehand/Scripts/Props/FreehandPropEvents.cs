@@ -34,7 +34,7 @@ namespace HVR.Freehand.Internal
         internal void SendPress(int hand, int propIndex, int slot)
         {
             SendRelease(hand);   // (another item was still held: it is released first)
-            string id = _menu._propHost._registry.ItemId[propIndex * MaxItems + _menu._propHost.RealItem(hand, slot)];
+            string id = _menu._propHost._registry.ItemId[propIndex * MaxItems + _menu._menus.RealItem(hand, slot)];
             FreehandHand apiHand = _menu._propHost.ModeName(hand);
             _menu._propHost._registry.Prop[propIndex].PushInteraction(id, apiHand, FreehandInteractionEventType.Press);
             _heldShim[hand] = _menu._propHost._registry.Prop[propIndex];
@@ -65,7 +65,7 @@ namespace HVR.Freehand.Internal
                 if (shown && slot >= 0 && slot < SlotBack && _menu._nav.PageKind(hand) == KindProp && _menu._nav.PageValid(hand) && slot < _menu._router.ItemCount(hand))
                 {
                     int propIndex = _menu._nav.PageArg(hand);
-                    int at = propIndex * MaxItems + _menu._propHost.RealItem(hand, slot);
+                    int at = propIndex * MaxItems + _menu._menus.RealItem(hand, slot);
                     if (_menu._propHost._registry.Prop[propIndex] != null && (_menu._propHost._registry.Flags[at] & (FlagHidden | FlagInvisible)) == 0)
                     {
                         shim = _menu._propHost._registry.Prop[propIndex];

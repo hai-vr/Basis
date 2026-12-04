@@ -1,6 +1,8 @@
-// The registry of the props' menus: what each prop registered through its BasisFreehandMenuShim (the menus, their items, titles, layouts and thematic colours), in places
-// 0-7 (the props' own menus, the roots) and 8-39 (their nested sub-menus), plus one more entry of the theme arrays for the main menu's own colour (MainTheme).
-// Item arrays are indexed reg * MaxItems + item. The menu reads these arrays directly; what needs the menu (translations, icons, layout) stays in Props/FreehandPropHost.cs and Props/FreehandPropText.cs.
+// The registry of every menu built through the private API (Menus/FreehandMenuApi.cs): what each prop registered through its BasisFreehandMenuShim (the menus, their items, titles,
+// layouts and thematic colours), in places 0-7 (the props' own menus, the roots) and 8-39 (their nested sub-menus), then the menu's own menus (Options and its pages,
+// Menus/FreehandOwnMenus.cs) in places 40-71, plus one more entry of the theme arrays for the main menu's own colour (MainTheme).
+// Item arrays are indexed reg * MaxItems + item. The menu reads these arrays directly; what needs the menu (translations, icons, layout) stays in Menus/FreehandMenuApi.cs,
+// Props/FreehandPropHost.cs and Props/FreehandPropText.cs.
 using UnityEngine;
 
 namespace HVR.Freehand.Internal
@@ -9,8 +11,11 @@ namespace HVR.Freehand.Internal
     {
         public const int MaxProps = 8;
         public const int MaxSubs = 32;                    // nested sub-menus (all props together)
-        public const int Regs = MaxProps + MaxSubs;
-        public const int MainTheme = Regs;                // the entry of the theme arrays that holds the main menu's colour
+        public const int Regs = MaxProps + MaxSubs;       // the places of the props (roots, then sub-menus)
+        public const int MaxOwn = 32;                     // the menu's own menus, after the props' places
+        public const int OwnBase = Regs;
+        public const int Places = Regs + MaxOwn;
+        public const int MainTheme = Places;              // the entry of the theme arrays that holds the main menu's colour
         public const int MaxItems = 16;
 
         // ---- Flag* bits of an item ----
@@ -40,48 +45,58 @@ namespace HVR.Freehand.Internal
         public const float ThemeL = 0.7875f;             // the OKLab lightness of the default hover colour: every thematic colour has it
 
         // ---- per place ----
-        public readonly BasisFreehandMenuShim[] Prop = new BasisFreehandMenuShim[Regs]; // the prop (its content handle), null = free place
-        public readonly int[] Owner = new int[Regs];              // the root of the prop that owns this place (a root owns itself)
-        public readonly string[] SubmenuId = new string[Regs];    // sub-menu places: the identifier the prop gave it ("" for a root)
-        public readonly int[] Seq = new int[Regs];                // registration order (older = smaller)
-        public readonly Transform[] Anchor = new Transform[Regs]; // the transform a prop gave to AddRoot: the menu reads its position when it draws the line (null = none)
-        public readonly string[] Title = new string[Regs];        // the title shown: the prop's own title, plus " #2", " #3"... when another live prop has the same Identity
-        public readonly string[] TitleKey = new string[Regs];     // the localization key of the title ("" = no title text)
-        public readonly int[] TitleLang = new int[Regs];
-        public readonly string[] Identity = new string[Regs];     // UUID + "|" + identifier of the prop's sub-menu (what makes two props "the same")
-        public readonly int[] CopyIndex = new int[Regs];          // which live copy of that sub-menu this is: 0 = the first (no suffix), 1 = " #2"...
-        public readonly string[] FavKey = new string[Regs];       // the favourite key of the prop's sub-menu, "prop|" + Identity + "|" + CopyIndex (made by Name)
-        public readonly int[] Named = new int[Regs];              // 1 once Name gave the prop its index (kept for as long as the prop stays registered), 0 = it needs one
-        public readonly int[] Layout = new int[Regs];
-        public readonly byte[] Flip = new byte[Regs];
-        public readonly byte[] Above = new byte[Regs];            // 1 = the Up position hint with Vertical or Settings: < Back at the bottom, the title (and the star) at the top
-        public readonly int[] Count = new int[Regs];
-        public readonly int[] Version = new int[Regs];            // raised when what a page shows changed in a way that needs the layout again (the open page notices it)
+        public readonly BasisFreehandMenuShim[] Prop = new BasisFreehandMenuShim[Places]; // the prop (its content handle), null = free place
+        public readonly int[] Owner = new int[Places];              // the root of the prop that owns this place (a root owns itself)
+        public readonly string[] SubmenuId = new string[Places];    // sub-menu places: the identifier the prop gave it ("" for a root)
+        public readonly int[] Seq = new int[Places];                // registration order (older = smaller)
+        public readonly Transform[] Anchor = new Transform[Places]; // the transform a prop gave to AddRoot: the menu reads its position when it draws the line (null = none)
+        public readonly string[] Title = new string[Places];        // the title shown: the prop's own title, plus " #2", " #3"... when another live prop has the same Identity
+        public readonly string[] TitleKey = new string[Places];     // the localization key of the title ("" = no title text)
+        public readonly int[] TitleLang = new int[Places];
+        public readonly string[] Identity = new string[Places];     // UUID + "|" + identifier of the prop's sub-menu (what makes two props "the same")
+        public readonly int[] CopyIndex = new int[Places];          // which live copy of that sub-menu this is: 0 = the first (no suffix), 1 = " #2"...
+        public readonly string[] FavKey = new string[Places];       // the favourite key of the prop's sub-menu, "prop|" + Identity + "|" + CopyIndex (made by Name)
+        public readonly int[] Named = new int[Places];              // 1 once Name gave the prop its index (kept for as long as the prop stays registered), 0 = it needs one
+        public readonly int[] Layout = new int[Places];
+        public readonly byte[] Flip = new byte[Places];
+        public readonly byte[] Above = new byte[Places];            // 1 = the Up position hint with Vertical or Settings: < Back at the bottom, the title (and the star) at the top
+        public readonly int[] Count = new int[Places];
+        public readonly int[] Version = new int[Places];            // raised when what a page shows changed in a way that needs the layout again (the open page notices it)
 
-        // ---- theme (Regs + 1 entries: the last one is MainTheme) ----
-        public readonly byte[] HasTheme = new byte[Regs + 1];     // 1 = the prop gave a thematic colour
-        public readonly float[] ThemeR = new float[Regs + 1];     // its hover colour (sRGB)
-        public readonly float[] ThemeG = new float[Regs + 1];
-        public readonly float[] ThemeB = new float[Regs + 1];
+        // ---- theme (Places + 1 entries: the last one is MainTheme) ----
+        public readonly byte[] HasTheme = new byte[Places + 1];     // 1 = the prop gave a thematic colour
+        public readonly float[] ThemeR = new float[Places + 1];     // its hover colour (sRGB)
+        public readonly float[] ThemeG = new float[Places + 1];
+        public readonly float[] ThemeB = new float[Places + 1];
 
         // ---- per item: reg * MaxItems + item ----
-        public readonly string[] Label = new string[Regs * MaxItems];       // the label in the player's language (picked from the text of LabelKey)
-        public readonly string[] ItemId = new string[Regs * MaxItems];
-        public readonly string[] Value = new string[Regs * MaxItems];
-        public readonly int[] LabelLang = new int[Regs * MaxItems];         // the language (Lang*) of the picked text: picks the font
-        public readonly int[] ValueLang = new int[Regs * MaxItems];         // the same for the value
-        public readonly string[] LabelKey = new string[Regs * MaxItems];    // the localization key of the label ("" = no label text)
-        public readonly string[] ValueText = new string[Regs * MaxItems];   // the value text as the prop gave it (a raw value)
-        public readonly string[] ValueKey = new string[Regs * MaxItems];    // the localization key of the value ("" = the value is the raw ValueText)
-        public readonly string[] LabelRaw = new string[Regs * MaxItems];    // a raw label text ("" = the label is the text of LabelKey)
-        public readonly string[] Icon = new string[Regs * MaxItems];        // the icon before the label (FreehandItem.Icon), already wrapped, then a space; "" for none
-        public readonly string[] IconAfter = new string[Regs * MaxItems];   // the same icon to put after the label: a space, then the icon; "" for none (FreehandLayoutEngine.IconOnRight)
-        public readonly string[] BigIcon = new string[Regs * MaxItems];     // the name of the large icon of a FlagBig item, "" for none
-        public readonly int[] Flags = new int[Regs * MaxItems];             // Flag* bits
+        public readonly string[] Label = new string[Places * MaxItems];       // the label in the player's language (picked from the text of LabelKey)
+        public readonly string[] ItemId = new string[Places * MaxItems];
+        public readonly string[] Value = new string[Places * MaxItems];
+        public readonly int[] LabelLang = new int[Places * MaxItems];         // the language (Lang*) of the picked text: picks the font
+        public readonly int[] ValueLang = new int[Places * MaxItems];         // the same for the value
+        public readonly string[] LabelKey = new string[Places * MaxItems];    // the localization key of the label ("" = no label text)
+        public readonly string[] ValueText = new string[Places * MaxItems];   // the value text as the prop gave it (a raw value)
+        public readonly string[] ValueKey = new string[Places * MaxItems];    // the localization key of the value ("" = the value is the raw ValueText)
+        public readonly string[] LabelRaw = new string[Places * MaxItems];    // a raw label text ("" = the label is the text of LabelKey)
+        public readonly string[] Icon = new string[Places * MaxItems];        // the icon before the label (FreehandItem.Icon), already wrapped, then a space; "" for none
+        public readonly string[] IconAfter = new string[Places * MaxItems];   // the same icon to put after the label: a space, then the icon; "" for none (FreehandLayoutEngine.IconOnRight)
+        public readonly string[] BigIcon = new string[Places * MaxItems];     // the name of the large icon of a FlagBig item, "" for none
+        public readonly int[] Flags = new int[Places * MaxItems];             // Flag* bits
 
-        public readonly float[] SliderMin = new float[Regs * MaxItems];     // of the FlagSlider items
-        public readonly float[] SliderMax = new float[Regs * MaxItems];
-        public readonly float[] SliderValue = new float[Regs * MaxItems];
+        public readonly float[] SliderMin = new float[Places * MaxItems];     // of the FlagSlider items
+        public readonly float[] SliderMax = new float[Places * MaxItems];
+        public readonly float[] SliderValue = new float[Places * MaxItems];
+
+        // ---- what only the menu's own menus have (null for a prop's): Menus/FreehandOwnMenu.cs ----
+        public readonly FreehandOwnMenu[] OwnMenu = new FreehandOwnMenu[Places];
+        public readonly FreehandOwnItem[] OwnItem = new FreehandOwnItem[Places * MaxItems];
+
+        // A place that holds a menu: a prop's, or one of the menu's own.
+        public bool InUse(int k)
+        {
+            return Prop[k] != null || OwnMenu[k] != null;
+        }
 
         // Where the disc of the slider of item `at` is, 0 to 1.
         public float SliderFraction(int at)
@@ -103,13 +118,13 @@ namespace HVR.Freehand.Internal
 
         public FreehandPropRegistry()
         {
-            for (int i = 0; i < Regs; i++)
+            for (int i = 0; i < Places; i++)
             {
                 FavKey[i] = "prop||0";   // what the key of a prop that was never named reads
                 SubmenuId[i] = "";
                 Owner[i] = i;
             }
-            for (int i = 0; i < Regs * MaxItems; i++)
+            for (int i = 0; i < Places * MaxItems; i++)
             {
                 Icon[i] = "";
                 IconAfter[i] = "";
@@ -275,6 +290,7 @@ namespace HVR.Freehand.Internal
             else if (item.List == FreehandItemList.Left) bits |= FlagListLeft;
             else if (item.List == FreehandItemList.Right) bits |= FlagListRight;
             if (item.HasSlider) bits |= FlagSlider;
+            bits |= item.ExtraFlags;   // (the menu's own items only: flags props cannot ask for, such as FlagDesc)
             if (!string.IsNullOrEmpty(item.CustomIcon)) bits = (bits | FlagBig | FlagCenter) & ~FlagCaption;   // a large icon is centred on its place and has no text at all
             return bits;
         }

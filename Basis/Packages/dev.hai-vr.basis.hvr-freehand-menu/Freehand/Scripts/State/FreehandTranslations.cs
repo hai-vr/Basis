@@ -158,11 +158,11 @@ namespace HVR.Freehand.Internal
         internal const int T_FavRemoveSub = 71;
         internal const int T_Remove = 72;
         internal const int T_EditModeSub = 73;             // the "Edit mode" row of the Favourites page, which opens a page
-        internal const int T_HoldClick = 74;               // Options: Alyx-style weapon switch (a sub-menu: KindAlyx)
+        internal const int T_HoldClick = 74;               // Options: Alyx-style weapon switch (a sub-menu)
         internal const int T_TextSizeDesktop = 75;         // Text size (Non-VR) (T_TextSize is Text size (VR))
         internal const int T_AlyxDesc = 76;                // Alyx-style weapon switch: the description
         internal const int T_MenuBackground = 77;           // Background opacity (T_Background is Text background opacity)
-        internal const int T_ContentLang = 78;                      // Options: User-content language (a sub-menu: KindContentLanguage)
+        internal const int T_ContentLang = 78;                      // Options: User-content language (a sub-menu)
         internal const int T_ContentLangDesc = 79;                  // its description
         internal const int T_ContentCurrentDefault = 80;            // its choices, in the order of the FreehandContentLanguage values
         internal const int T_ContentCurrentEnglishDefault = 81;

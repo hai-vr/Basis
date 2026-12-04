@@ -97,9 +97,10 @@ namespace HVR.Freehand.Internal
                 _menu._crumbs.GoBackTo(hand, slot - SlotCrumb0);   // a breadcrumb: back to that page
                 return true;
             }
-            // the click plays unless the menu sound is OFF; the "Menu sound" item is special: turning it OFF is silent, turning it ON clicks (see ActivateOptions)
+            // the click plays unless the menu sound is OFF; the "Menu sound" item is special: turning it OFF is silent, turning it ON clicks (see FreehandSettingsPages.ActivateOption)
             if (slot < SlotBack && slot < ItemCount(hand) && (ItemFlags(hand, slot) & (FlagNoClick | FlagInvisible)) != 0) return true;   // not clickable: nothing happens, the menu stays
-            bool soundRow = _menu._nav.PageKind(hand) == KindOptions && _menu._settings.OptionOf(KindOptions, slot) == OptSound;
+            FreehandOwnItem own = slot < SlotBack ? _menu._menus.OwnItemAt(hand, slot) : null;
+            bool soundRow = own != null && own.OwnClick;   // (an item of our own menus that plays its click itself)
             if (!soundRow) Click(hand, slot);
             if (slot == SlotBack)
             {
@@ -115,7 +116,7 @@ namespace HVR.Freehand.Internal
         {
             int propIndex = _menu._nav.PageArg(hand);
             if (_menu._propHost._registry.Prop[propIndex] == null) return false;
-            int at = propIndex * MaxItems + _menu._propHost.RealItem(hand, slot);
+            int at = propIndex * MaxItems + _menu._menus.RealItem(hand, slot);
             if ((_menu._propHost._registry.Flags[at] & FlagSub) != 0)
             {
                 // an item that opens a nested sub-menu: the page opens (when the prop registered it) and the prop is told, so that it can refresh the sub-menu or register it late
@@ -138,40 +139,30 @@ namespace HVR.Freehand.Internal
 
         internal void InitPages()
         {
-            _pages = new FreehandPage[31];
+            _pages = new FreehandPage[Kinds];
             _pages[KindMain] = new FreehandMainPage(_menu);
             _pages[KindProps] = new FreehandPropsPage(_menu);
             _pages[KindProp] = new FreehandPropPage(_menu);
-            _pages[KindOptions] = new FreehandOptionsPage(_menu, KindOptions);
-            _pages[KindAppearance] = new FreehandOptionsPage(_menu, KindAppearance);
-            _pages[KindLanguage] = new FreehandLanguagePage(_menu);
+            _pages[KindOwn] = new FreehandPropPage(_menu);   // our own menus: drawn by the page of the props' menus (Menus/FreehandOwnMenus.cs)
             _pages[KindAvatar] = new FreehandAvatarPage(_menu, KindAvatar);
             _pages[KindGroup] = new FreehandAvatarPage(_menu, KindGroup);
             _pages[KindFolder] = new FreehandAvatarPage(_menu, KindFolder);
             _pages[KindShortcuts] = new FreehandAvatarPage(_menu, KindShortcuts);
             _pages[KindChoice] = new FreehandChoicePage(_menu);
-            _pages[KindTextSize] = new FreehandTextSizePage(_menu, false);
-            _pages[KindTextSizeDesktop] = new FreehandTextSizePage(_menu, true);
             _pages[KindSlider] = new FreehandSliderPage(_menu, KindSlider);
             _pages[KindBgSlider] = new FreehandSliderPage(_menu, KindBgSlider);
             _pages[KindMenuBgSlider] = new FreehandSliderPage(_menu, KindMenuBgSlider);
             _pages[KindShadowSlider] = new FreehandSliderPage(_menu, KindShadowSlider);
             _pages[KindBrightSlider] = new FreehandSliderPage(_menu, KindBrightSlider);
             _pages[KindPropSlider] = new FreehandPropSliderPage(_menu);
-            _pages[KindSnap] = new FreehandSnapPage(_menu);
-            _pages[KindDebug] = new FreehandDebugPage(_menu);
             _pages[KindFavPaths] = new FreehandFavPathsPage(_menu);
-            _pages[KindBookmarks] = new FreehandBookmarksPage(_menu);
-            _pages[KindShare] = new FreehandSharePage(_menu);
-            _pages[KindContentLanguage] = new FreehandContentLanguagePage(_menu);
-            _pages[KindAlyx] = new FreehandAlyxPage(_menu);
             _pages[KindTextColor] = new FreehandColorPage(_menu, KindTextColor);
             _pages[KindColorTest] = new FreehandColorPage(_menu, KindColorTest);
             _pages[KindFavEdit] = new FreehandFavEditPage(_menu);
             _pages[KindFavRemove] = new FreehandFavRemovePage(_menu);
             for (int k = 0; k < _pages.Length; k++)
             {
-                if (_pages[k] == null) _pages[k] = new FreehandLanguagePage(_menu);   // (every kind has its page; an unknown one shows the languages, as it always did)
+                if (_pages[k] == null) _pages[k] = _pages[KindMain];   // (every number has a page; the free ones are never opened)
             }
         }
     }

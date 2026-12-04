@@ -86,11 +86,11 @@ namespace HVR.Freehand.Internal
             return kind == KindProp && (_menu._propHost._registry.Flip[_menu._nav.PageArg(hand)] == 1 || _menu._propHost._registry.Layout[_menu._nav.PageArg(hand)] == LayUpDown);
         }
 
-        // The Up position hint of a prop's Vertical and Settings layouts (and the Language page): the column of items goes up from < Back, the title and the star are on top of it.
+        // The Up position hint of a Vertical or Settings layout (a prop's, or one of our own menus: Language): the column of items goes up from < Back, the title and the star are on top of it.
         internal bool Above(int hand)
         {
-            if (_menu._nav.PageKind(hand) == KindLanguage) return true;   // Language goes up like a Vertical menu with the Up hint
-            return _menu._nav.PageKind(hand) == KindProp && _menu._propHost._registry.Above[_menu._nav.PageArg(hand)] == 1 && (PageLayout(hand) == LayVertical || PageLayout(hand) == LaySettings);
+            int kind = _menu._nav.PageKind(hand);
+            return (kind == KindProp || kind == KindOwn) && _menu._propHost._registry.Above[_menu._nav.PageArg(hand)] == 1 && (PageLayout(hand) == LayVertical || PageLayout(hand) == LaySettings);
         }
 
         // ---- Desktop: the same size on the screen at every field of view ----
@@ -441,7 +441,7 @@ namespace HVR.Freehand.Internal
                 hw[r] = TextWidth(_menu._router.Label(hand, r)) * 0.5f + Pad;
                 top[r] = 0.0275f + Pad;
                 bot[r] = 0.0275f + Pad;
-                if (_menu._nav.PageKind(hand) == KindProp && (_menu._propHost._registry.Flags[_menu._nav.PageArg(hand) * MaxItems + _menu._propHost.RealItem(hand, r)] & FlagCaption) != 0) bot[r] = 0.06f;   // room for the caption line
+                if (_menu._nav.PageKind(hand) == KindProp && (_menu._propHost._registry.Flags[_menu._nav.PageArg(hand) * MaxItems + _menu._menus.RealItem(hand, r)] & FlagCaption) != 0) bot[r] = 0.06f;   // room for the caption line
             }
             hw[m] = TextWidth(hand >= 0 && _menu._hands[hand].Depth > 0 ? _menu._translations.T(T_Back) : "") * 0.5f + Pad;   // < Back, at the centre: it never moves
             top[m] = 0.0275f + Pad;

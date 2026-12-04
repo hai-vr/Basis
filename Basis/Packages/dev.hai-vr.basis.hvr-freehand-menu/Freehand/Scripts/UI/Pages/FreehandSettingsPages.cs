@@ -29,7 +29,7 @@ namespace HVR.Freehand.Internal
         internal const int OptRootTitle = 7;
         internal const int OptCenter = 8;
         internal const int OptDebug = 9;
-        internal const int OptContentLanguage = 10;   // User-content language: a sub-menu (KindContentLanguage). The language itself is on the Debug page
+        internal const int OptContentLanguage = 10;   // User-content language: a sub-menu (Menus/FreehandOwnMenus.cs). The language itself is on the Debug page
         internal const int OptAppearance = 11;
         internal const int OptBackground = 12;
         internal const int OptShadow = 13;
@@ -39,7 +39,7 @@ namespace HVR.Freehand.Internal
         internal const int OptStick = 17;        // Allow thumbstick select: ON / OFF (VR)
         internal const int OptTextSizeDesktop = 19;   // Text size (Non-VR): the size of the desktop menu (OptTextSize is the VR one)
         internal const int OptMenuBackground = 20;   // Background opacity (OptBackground is Text background opacity)
-        internal const int OptHoldClick = 18;    // Alyx-style weapon switch (hold-and-release; the thumbstick, R on desktop): a sub-menu (KindAlyx), OFF / ON
+        internal const int OptHoldClick = 18;    // Alyx-style weapon switch (hold-and-release; the thumbstick, R on desktop): a sub-menu (Menus/FreehandOwnMenus.cs), OFF / ON
         internal const int AppearanceRows = 11;   // the rows of the Appearance page (AppearanceList)
         internal static readonly int[] OptionList = System.Array.FindAll(
             new[] { OptLock, OptAppearance, OptSnap, OptStick, OptHoldClick, OptShare, OptSeeOthers, OptSound, OptDebug, OptContentLanguage },
@@ -167,14 +167,6 @@ namespace HVR.Freehand.Internal
             return _menu._translations.T(SnapKey(mode));
         }
 
-        // The Opt* identifier of a row of the Options page or of the Appearance page (-1 on any other page).
-        internal int OptionOf(int kind, int row)
-        {
-            if (kind == KindOptions) return row >= 0 && row < OptionRows ? OptionList[row] : -1;
-            if (kind == KindAppearance) return row >= 0 && row < AppearanceRows ? AppearanceList[row] : -1;
-            return -1;
-        }
-
         // The translation key of the label of an Options row (Bookmarks ... User-content language; Debug and Appearance open a page without a value: their text has the ">" icon).
         internal int OptionLabelKey(int row)
         {
@@ -247,19 +239,19 @@ namespace HVR.Freehand.Internal
 
         // ---- clicks on the Options page and its value pages ----
 
-        // A row of the Options page was clicked (see Opt*). Returns true (the menu stays open).
-        internal bool ActivateOptions(int hand, int row)
+        // The row of the setting `slot` (see Opt*) was clicked, in place `row` of the Options or Appearance page (Menus/FreehandOwnMenus.cs). Returns true (the menu stays open).
+        internal bool ActivateOption(int hand, int slot, int row)
         {
-            int slot = OptionOf(_menu._nav.PageKind(hand), row);
             int pslot = row;   // the place of the clicked row on the page (the page it opens remembers it for < Back)
-            if (slot == OptAppearance) { _menu._nav.OpenPage(hand, KindAppearance, -1, pslot); return true; }
+            FreehandOwnMenus own = _menu._own;
+            if (slot == OptAppearance) { own.Open(hand, own.Appearance, pslot); return true; }
             if (slot == OptBackground) { _menu._nav.OpenPage(hand, KindBgSlider, -1, pslot); return true; }
             if (slot == OptMenuBackground) { _menu._nav.OpenPage(hand, KindMenuBgSlider, -1, pslot); return true; }
             if (slot == OptShadow) { _menu._nav.OpenPage(hand, KindShadowSlider, -1, pslot); return true; }
             if (slot == OptBright) { _menu._nav.OpenPage(hand, KindBrightSlider, -1, pslot); return true; }
             if (slot == OptTextColor) { _menu._nav.OpenPage(hand, KindTextColor, -1, pslot); return true; }
-            if (slot == OptLock) _menu._nav.OpenPage(hand, KindBookmarks, -1, pslot);
-            else if (slot == OptSnap) _menu._nav.OpenPage(hand, KindSnap, -1, pslot);
+            if (slot == OptLock) own.Open(hand, own.Bookmarks, pslot);
+            else if (slot == OptSnap) own.Open(hand, own.Snap, pslot);
             else if (slot == OptOrder)
             {
                 _options.Mirror = _options.Mirror == 1 ? (byte)0 : (byte)1;
@@ -271,10 +263,10 @@ namespace HVR.Freehand.Internal
                 _menu._router.Click(hand, pslot);   // only plays when the sound is now ON
                 _menu._settingsFile.SettingsChanged();
             }
-            else if (slot == OptTextSize) _menu._nav.OpenPage(hand, KindTextSize, -1, pslot);
-            else if (slot == OptTextSizeDesktop) _menu._nav.OpenPage(hand, KindTextSizeDesktop, -1, pslot);
-            else if (slot == OptShare) _menu._nav.OpenPage(hand, KindShare, -1, pslot);
-            else if (slot == OptHoldClick) _menu._nav.OpenPage(hand, KindAlyx, -1, pslot);
+            else if (slot == OptTextSize) own.Open(hand, own.TextSize, pslot);
+            else if (slot == OptTextSizeDesktop) own.Open(hand, own.TextSizeDesktop, pslot);
+            else if (slot == OptShare) own.Open(hand, own.Share, pslot);
+            else if (slot == OptHoldClick) own.Open(hand, own.Alyx, pslot);
             else if (slot == OptSeeOthers)
             {
                 _options.SeeOthers = _options.SeeOthers == 1 ? (byte)0 : (byte)1;
@@ -307,8 +299,8 @@ namespace HVR.Freehand.Internal
                 _options.CenterVr = _options.CenterVr == 1 ? (byte)0 : (byte)1;
                 _menu._settingsFile.SettingsChanged();
             }
-            else if (slot == OptDebug) _menu._nav.OpenPage(hand, KindDebug, -1, pslot);
-            else _menu._nav.OpenPage(hand, KindContentLanguage, -1, pslot);
+            else if (slot == OptDebug) own.Open(hand, own.Debug, pslot);
+            else own.Open(hand, own.ContentLanguage, pslot);
             return true;
         }
 
@@ -417,9 +409,12 @@ namespace HVR.Freehand.Internal
         internal int PageDescKey(int hand)
         {
             int kind = _menu._nav.PageKind(hand);
-            if (kind == KindShare) return T_ShareDesc;
-            if (kind == KindContentLanguage) return T_ContentLangDesc;
-            if (kind == KindAlyx) return T_AlyxDesc;
+            if (kind == KindOwn)
+            {
+                // one of our own menus whose first item is a description (FlagDesc)
+                FreehandOwnItem first = _menu._menus.OwnItemAt(hand, 0);
+                return first != null && (_menu._router.ItemFlags(hand, 0) & FlagDesc) != 0 ? first.TextKeyAt(hand, 0) : -1;
+            }
             if (kind == KindFavEdit) return FavEditDescKey();
             return -1;
         }

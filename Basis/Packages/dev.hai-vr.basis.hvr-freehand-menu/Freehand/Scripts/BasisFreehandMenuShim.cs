@@ -376,6 +376,9 @@ namespace HVR.Freehand
         public FreehandSliderApplyMode SliderApplyMode;
         public bool HasSlider;
         public float SliderMin, SliderMax, SliderValue;
+        // Only the menu's own items (Menus/FreehandOwnMenus.cs) set these; the shim never does, so a prop cannot ask for them.
+        public FreehandOwnItem Own;             // what the item says and does, read live (null = the texts above, and the prop is told)
+        public int ExtraFlags;                  // registry Flag* bits a prop cannot ask for (FlagDesc...)
     }
 
     // A copy of one menu: the prop's root (SubmenuId null) or one nested sub-menu (SubmenuId = the id of the item that opens it).
@@ -393,6 +396,7 @@ namespace HVR.Freehand
         public float Hue;
         public Transform Anchor;                // root only: the menu reads its world position when it draws the line (null = no line)
         public FreehandItemSpec[] Items;
+        public FreehandOwnMenu Own;             // only the menu's own menus (the shim never sets it): bookmark key, title, parent page
     }
 
     // What the menu offers to props.

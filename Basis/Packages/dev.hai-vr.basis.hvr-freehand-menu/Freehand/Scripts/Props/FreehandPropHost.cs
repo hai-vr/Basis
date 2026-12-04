@@ -1,5 +1,5 @@
-// Shim host: the implementation of IFreehandMenuHost. Props (BasisFreehandMenuShim) register, update and remove menus on us with typed specs, we tell them when an item is
-// activated, and they may give an anchor position. The API is described in SHIM.md.
+// Shim host: the implementation of IFreehandMenuHost. Props (BasisFreehandMenuShim) register, update and remove menus on us with typed specs, which go to the private API that
+// builds every menu (Menus/FreehandMenuApi.cs); we tell them when an item is activated, and they may give an anchor position. The API is described in SHIM.md.
 //
 // The menu holds it as _propHost.
 
@@ -67,86 +67,10 @@ namespace HVR.Freehand.Internal
 
         // ---- the API: messages from props ----
 
-        internal int LayoutIndex(FreehandLayout layout)
-        {
-            switch (layout)
-            {
-                case FreehandLayout.Settings: return LaySettings;
-                case FreehandLayout.Horizontal: return LayHorizontal;
-                case FreehandLayout.RadialClockwise: return LayRadial;
-                case FreehandLayout.Cardinal: return LayCardinal;
-                case FreehandLayout.RadialUpDown: return LayUpDown;
-                case FreehandLayout.CenterAndSides: return LaySides;
-                default: return LayVertical;
-            }
-        }
-
-        // The column goes up from < Back: Vertical or Settings with the Up hint.
-        internal bool GoesUp(FreehandMenuSpec spec)
-        {
-            bool up = spec.PositionHint == FreehandPositionHint.Up;
-            return up && (spec.Layout == FreehandLayout.Vertical || spec.Layout == FreehandLayout.Settings);
-        }
-
-        // How the player uses the menu of the hand: FlagLeftHand, FlagRightHand or FlagDesktop (the desktop menu lives on hand 1).
-        internal int HandModeFlag(int hand)
-        {
-            if (FreehandPlatform.IsDesktop) return FlagDesktop;
-            return hand == 0 ? FlagLeftHand : FlagRightHand;
-        }
-
         internal FreehandHand ModeName(int hand)
         {
             if (FreehandPlatform.IsDesktop) return FreehandHand.NonHand;
             return hand == 0 ? FreehandHand.LeftHand : FreehandHand.RightHand;
-        }
-
-        // The place in the registered list of the item shown at place i of the menu of the hand: items that are not for the way this hand is used are skipped (no gap).
-        internal int RealItem(int hand, int i)
-        {
-            int propIndex = _menu._nav.PageArg(hand);
-            int mode = HandModeFlag(hand);
-            int seen = 0;
-            for (int j = 0; j < _registry.Count[propIndex]; j++)
-            {
-                if ((_registry.Flags[propIndex * MaxItems + j] & FlagHidden) != 0) continue;
-                int itemMode = _registry.Flags[propIndex * MaxItems + j] & FlagModeMask;
-                if (itemMode != 0 && (itemMode & mode) == 0) continue;
-                if (seen == i) return j;
-                seen++;
-            }
-            return 0;
-        }
-
-        internal int ShownItems(int hand)
-        {
-            int propIndex = _menu._nav.PageArg(hand);
-            int mode = HandModeFlag(hand);
-            int seen = 0;
-            for (int j = 0; j < _registry.Count[propIndex]; j++)
-            {
-                if ((_registry.Flags[propIndex * MaxItems + j] & FlagHidden) != 0) continue;
-                int itemMode = _registry.Flags[propIndex * MaxItems + j] & FlagModeMask;
-                if (itemMode == 0 || (itemMode & mode) != 0) seen++;
-            }
-            return seen;
-        }
-
-        // The icon of an item, before its label (or after it: FreehandLayoutEngine.IconOnRight): a Material Icons identifier (FreehandMaterialIcons) or a code point. Returns the text to put before the label (the icon in the voffset the menu's
-        // icons use, and a space), "" when there is none. (The arrow after the label of a sub-menu item is not an icon of the item: it comes with the Submenu flag.)
-        internal static readonly HashSet<string> s_unknownIcons = new HashSet<string>();
-
-        internal string ItemIcon(FreehandIconRef icon)
-        {
-            if (!icon.IsSet) return "";
-            int code = icon.CodePoint > 0 ? icon.CodePoint : FreehandMaterialIcons.CodePointOf(icon.Name);
-            if (code < 0xe000 || code > 0xf8ff)
-            {
-                if (icon.CodePoint == 0 && s_unknownIcons.Add(icon.Name)) BasisDebug.LogWarning("[Freehand] There is no Material Icons icon named \"" + icon.Name + "\".", BasisDebug.LogTag.Props);
-                return "";
-            }
-            string g = "<voffset=-0.14em>" + (char)code + "</voffset>";
-            return g + " ";
         }
 
         // ---- translations: the text of a localization key comes from the prop (Props/FreehandPropText.cs) ----
@@ -174,70 +98,13 @@ namespace HVR.Freehand.Internal
             return k == 0 ? TagEn : null;
         }
 
-        // A text of a prop made ready to show: like Clean (no rich text tags, no line breaks, at most `max` characters, a longer one ends with "~"), and every run of Material Icons characters
-        // (private use, U+E000 to U+F8FF) is wrapped in the voffset that the menu's own icons use, so that it sits on the line. An icon counts as one character; the wrapper does not count.
-        internal string PropText(string s, int max)
-        {
-            string r = Clean(s, max);
-            bool any = false;
-            for (int i = 0; i < r.Length; i++)
-            {
-                if (r[i] >= '\ue000' && r[i] <= '\uf8ff') { any = true; break; }
-            }
-            if (!any) return r;
-            string o = "";
-            bool run = false;
-            for (int i = 0; i < r.Length; i++)
-            {
-                bool icon = r[i] >= '\ue000' && r[i] <= '\uf8ff';
-                if (icon && !run) o = o + "<voffset=-0.14em>";
-                else if (!icon && run) o = o + "</voffset>";
-                o = o + r[i];
-                run = icon;
-            }
-            if (run) o = o + "</voffset>";
-            return o;
-        }
-
-        // Picks the title, or one item, of registry place reg in the player's language.
-        internal void ResolveTitle(int reg)
-        {
-            int lg;
-            string t = PropText(_menu._propText.PickKeyText(reg, _registry.TitleKey[reg], LangEn, out lg), MaxPropChars);
-            _registry.TitleLang[reg] = lg;
-            _registry.Title[reg] = _registry.CopyIndex[reg] == 0 ? t : t + " #" + (_registry.CopyIndex[reg] + 1);
-        }
-
-        internal void ResolveItem(int reg, int j)
-        {
-            int at = reg * MaxItems + j;
-            int lg;
-            string label;
-            if (_registry.LabelRaw[at].Length > 0) { label = _registry.LabelRaw[at]; lg = LangEn; }   // a raw label: shown as it is
-            else label = _menu._propText.PickKeyText(reg, _registry.LabelKey[at], LangEn, out lg);
-            _registry.Label[at] = PropText(label, MaxPropChars);
-            int vlg;
-            bool keyed = _registry.ValueKey[at].Length > 0;
-            vlg = lg;   // (a raw value is drawn like the label)
-            _registry.Value[at] = PropText(keyed ? _menu._propText.PickKeyText(reg, _registry.ValueKey[at], LangEn, out vlg) : _registry.ValueText[at], MaxPropChars);
-            _registry.LabelLang[at] = lg;
-            _registry.ValueLang[at] = vlg;
-            ShowSliderPercent(at);
-        }
-
-        // A slider without a value text from the prop reads as a percentage.
-        private void ShowSliderPercent(int at)
-        {
-            if ((_registry.Flags[at] & FlagSlider) != 0 && _registry.SliderIsPercent(at)) _registry.Value[at] = _menu._strings.Percent(Mathf.RoundToInt(_registry.SliderFraction(at) * 100f));
-        }
-
         // The player moved the slider of item `at` of registry place reg to `fraction` (0 to 1).
         internal void MoveSlider(int hand, int reg, int at, float fraction)
         {
             float value = Mathf.Lerp(_registry.SliderMin[at], _registry.SliderMax[at], fraction);
             if (value == _registry.SliderValue[at]) return;
             _registry.SliderValue[at] = value;
-            ShowSliderPercent(at);
+            _menu._menus.ShowSliderPercent(at);
             _registry.Prop[reg].PushSliderDrag(_registry.ItemId[at], ModeName(hand), value);
         }
 
@@ -258,23 +125,7 @@ namespace HVR.Freehand.Internal
         public void SetItemSliderValue(BasisFreehandMenuShim prop, string menuId, string itemId, float value)
         {
             int reg, j;
-            if (!FindItemPlace(prop, menuId, itemId, out reg, out j)) return;
-            _registry.SliderValue[reg * MaxItems + j] = value;
-            ShowSliderPercent(reg * MaxItems + j);
-            for (int hand = 0; hand < 2; hand++) _menu._hands[hand].NetDirty = 1;   // (the others' copy of a slider page)
-        }
-
-        // The player's language changed: every text of every prop is picked again (and the page, if one is open, is laid out again).
-        internal void OnLanguageChanged()
-        {
-            if (_registry == null) return;
-            for (int reg = 0; reg < Regs; reg++)
-            {
-                if (_registry.Prop[reg] == null) continue;
-                ResolveTitle(reg);
-                for (int j = 0; j < _registry.Count[reg]; j++) ResolveItem(reg, j);
-                _registry.Version[reg]++;
-            }
+            if (FindItemPlace(prop, menuId, itemId, out reg, out j)) _menu._menus.SetItemSliderValue(reg, j, value);
         }
 
         // The player chose another "User-content language": every answer is forgotten and every text picked again; open menus and the others' menus are drawn again.
@@ -282,7 +133,7 @@ namespace HVR.Freehand.Internal
         {
             if (_registry == null) return;
             for (int i = 0; i < MaxProps; i++) _menu._propText.ClearPropText(i);
-            OnLanguageChanged();
+            _menu._menus.OnLanguageChanged();
             for (int hand = 0; hand < 2; hand++)
             {
                 _menu._hands[hand].FavMask = -1;   // (the names of the bookmarks of props)
@@ -296,115 +147,23 @@ namespace HVR.Freehand.Internal
             return CandidateTag(lang, 0);
         }
 
-        // Reads the items of a menu spec into the registry place i.
-        internal void ReadItems(int i, FreehandMenuSpec spec)
-        {
-            int n = spec.Items.Length;
-            if (n > MaxItems) n = MaxItems;
-            _registry.Count[i] = n;
-            for (int j = 0; j < n; j++)
-            {
-                SetItemFields(i, j, spec.Items[j]);
-                SetItemLabelRaw(i, j, spec.Items[j]);
-            }
-            _registry.Version[i]++;   // an open page of this menu is laid out again
-        }
-
-        internal void SetItemFields(int reg, int j, FreehandItemSpec item)
-        {
-            int at = reg * MaxItems + j;
-            _registry.ItemId[at] = Clean(item.Id, MaxRaw);
-            _registry.ValueText[at] = Clean(item.Value, MaxRaw);
-            _registry.ValueKey[at] = item.ValueKey ?? "";
-            ApplyItemFlags(reg, j, item);
-        }
-
-        internal void SetItemLabelRaw(int reg, int j, FreehandItemSpec item)
-        {
-            int at = reg * MaxItems + j;
-            _registry.LabelKey[at] = item.LabelKey ?? "";
-            _registry.LabelRaw[at] = Clean(item.LabelRaw, MaxRaw);
-            ResolveItem(reg, j);
-        }
-
-        // Flags, list and icons of an item.
-        internal void ApplyItemFlags(int reg, int j, FreehandItemSpec item)
-        {
-            int at = reg * MaxItems + j;
-            _registry.Flags[at] = FreehandPropRegistry.ItemFlagBits(item);
-            _registry.SliderMin[at] = item.SliderMin;
-            _registry.SliderMax[at] = item.SliderMax;
-            _registry.SliderValue[at] = item.SliderValue;
-            string icon = ItemIcon(item.Icon);
-            _registry.Icon[at] = icon;
-            _registry.IconAfter[at] = icon.Length > 0 ? " " + icon.Substring(0, icon.Length - 1) : "";
-            _registry.BigIcon[at] = item.CustomIcon ?? "";
-        }
+        // ---- IFreehandMenuHost: what the props' BasisFreehandMenuShim objects call (direct calls with typed specs) ----
 
         internal static string Clean(string s, int max)
         {
             return FreehandPropRegistry.Clean(s, max);
         }
 
-        // ---- IFreehandMenuHost: what the props' BasisFreehandMenuShim objects call (direct calls with typed specs) ----
-
-        // Adds the prop, or replaces its menu.
+        // Adds the prop, or replaces its menu (Menus/FreehandMenuApi.cs, which builds every menu).
         public bool RegisterRoot(BasisFreehandMenuShim prop, FreehandMenuSpec spec)
         {
-            if (prop == null || spec == null || spec.Items == null) return false;
-            int i = _registry.FindProp(prop);
-            if (i < 0)
-            {
-                i = _registry.Take(prop, 0, MaxProps);
-                if (i < 0) return false;   // full
-                _menu._propText.ClearPropText(i);
-                _registry.Named[i] = 0;   // a new prop: it gets its number below
-            }
-            string baseTitle = spec.TitleKey ?? "";
-            string uuid = Clean(spec.Uuid, 64);
-            string menuId = Clean(spec.MenuId, 64);
-            if (uuid.Length == 0 && menuId.Length == 0) menuId = baseTitle;   // a prop that gives no identifiers: its title stands in
-            string mid = uuid + "|" + menuId;
-            if (_registry.TitleKey[i] != baseTitle || _registry.Named[i] == 0 || _registry.Identity[i] != mid) _registry.Name(i, baseTitle, mid);   // a new prop (or a new identity) takes the lowest index nobody else with that UUID + identifier uses
-            ResolveTitle(i);
-            _registry.Layout[i] = LayoutIndex(spec.Layout);
-            _registry.Above[i] = GoesUp(spec) ? (byte)1 : (byte)0;
-            _registry.Flip[i] = (spec.Flags & FreehandMenuFlags.Flip) != 0 ? (byte)1 : (byte)0;
-            _registry.SetTheme(i, spec);
-            _registry.Owner[i] = i;
-            _registry.Anchor[i] = spec.Anchor;
-            ReadItems(i, spec);
-            _registry.CopyTheme(i);
-            _registry.Dirty = 1;
-            return true;
+            return _menu._menus.RegisterRoot(prop, spec) >= 0;
         }
 
         // A nested sub-menu of the prop's menu, opened by an item with the Submenu flag and the id spec.SubmenuId.
         public bool RegisterSubmenu(BasisFreehandMenuShim prop, FreehandMenuSpec spec)
         {
-            if (prop == null || spec == null || spec.Items == null) return false;
-            int i = _registry.FindProp(prop);
-            if (i < 0) return false;   // register the prop's own menu first
-            string id = FreehandPropRegistry.SubIdOf(spec.SubmenuId);
-            if (id.Length == 0) return false;
-            int k = _registry.FindSub(i, id);
-            if (k < 0)
-            {
-                k = _registry.Take(prop, MaxProps, Regs);
-                if (k < 0) return false;   // full
-                _registry.Owner[k] = i;
-                _registry.SubmenuId[k] = id;
-            }
-            _registry.TitleKey[k] = spec.TitleKey ?? "";
-            ResolveTitle(k);
-            _registry.Layout[k] = LayoutIndex(spec.Layout);
-            _registry.Above[k] = GoesUp(spec) ? (byte)1 : (byte)0;
-            _registry.Flip[k] = (spec.Flags & FreehandMenuFlags.Flip) != 0 ? (byte)1 : (byte)0;
-            ReadItems(k, spec);
-            _registry.Version[k]++;
-            _registry.CopyTheme(i);
-            _registry.Dirty = 1;
-            return true;
+            return _menu._menus.RegisterSubmenu(prop, spec) >= 0;
         }
 
         public void RemoveSubmenu(BasisFreehandMenuShim prop, string id)
@@ -484,7 +243,7 @@ namespace HVR.Freehand.Internal
             int lang = LangIndex(langTag);
             global::Basis.BasisUI.BasisLocalization.LoadLanguage(lang == LangZhHk ? "zh-Hant" : LangCodes[lang]);   // (the menu's own texts follow the framework's language; the event makes the menu read them)
             _menu._translations.Lang = lang;
-            OnLanguageChanged();
+            _menu._menus.OnLanguageChanged();
         }
 
         internal int LastGhostPacketLength;   // for tests: the size of the packet GhostTextSeenIn sent
@@ -533,44 +292,35 @@ namespace HVR.Freehand.Internal
         {
             int reg, j;
             if (!FindItemPlace(prop, menuId, itemId, out reg, out j)) return;
-            _registry.ValueText[reg * MaxItems + j] = Clean(value, MaxRaw);
-            _registry.ValueKey[reg * MaxItems + j] = "";
-            ResolveItem(reg, j);
+            _menu._menus.SetItemValueText(reg, j, value);
         }
 
         public void SetItemValueKey(BasisFreehandMenuShim prop, string menuId, string itemId, string valueKey)
         {
             int reg, j;
             if (!FindItemPlace(prop, menuId, itemId, out reg, out j)) return;
-            _registry.ValueKey[reg * MaxItems + j] = valueKey ?? "";
-            ResolveItem(reg, j);
+            _menu._menus.SetItemValueKey(reg, j, valueKey);
         }
 
         public void SetItemLabel(BasisFreehandMenuShim prop, string menuId, string itemId, string labelKey)
         {
             int reg, j;
             if (!FindItemPlace(prop, menuId, itemId, out reg, out j)) return;
-            _registry.LabelKey[reg * MaxItems + j] = labelKey ?? "";
-            _registry.LabelRaw[reg * MaxItems + j] = "";
-            ResolveItem(reg, j);
-            _registry.Version[reg]++;   // a label can change a layout that depends on text widths
+            _menu._menus.SetItemLabelKey(reg, j, labelKey);
         }
 
         public void SetItemLabelRaw(BasisFreehandMenuShim prop, string menuId, string itemId, string text)
         {
             int reg, j;
             if (!FindItemPlace(prop, menuId, itemId, out reg, out j)) return;
-            _registry.LabelRaw[reg * MaxItems + j] = Clean(text, MaxRaw);
-            ResolveItem(reg, j);
-            _registry.Version[reg]++;
+            _menu._menus.SetItemLabelText(reg, j, text);
         }
 
         public void SetItemFlags(BasisFreehandMenuShim prop, string menuId, string itemId, FreehandItemSpec item)
         {
             int reg, j;
             if (item == null || !FindItemPlace(prop, menuId, itemId, out reg, out j)) return;
-            ApplyItemFlags(reg, j, item);
-            ResolveItem(reg, j);
+            _menu._menus.SetItemFlags(reg, j, item);
         }
 
         public void Unregister(BasisFreehandMenuShim prop)
@@ -613,8 +363,8 @@ namespace HVR.Freehand.Internal
             for (int reg = 0; reg < Regs; reg++)
             {
                 if (_registry.Prop[reg] == null || _menu._propText.OwnerOfReg(reg) != i) continue;
-                ResolveTitle(reg);
-                for (int j = 0; j < _registry.Count[reg]; j++) ResolveItem(reg, j);
+                _menu._menus.ResolveTitle(reg);
+                for (int j = 0; j < _registry.Count[reg]; j++) _menu._menus.ResolveItem(reg, j);
                 _registry.Version[reg]++;
             }
         }
