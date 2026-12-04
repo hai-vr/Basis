@@ -136,7 +136,8 @@ namespace HVR.Freehand.Internal
             // one item is hovered at a time: the lowest score wins (0 = the aim is at its centre, 1000 = not on it)
             int pick = -1;
             float best = 999f;
-            bool sliderPage = IsSliderKind(_menu._nav.PageKind(hand));
+            bool sliderPage = _menu._nav.IsSliderPage(hand);
+            FreehandOwnColor colorPage = _menu._own.ColorOf(hand);
             for (int i = 0; i < Slots; i++)
             {
                 if (i == SlotReserved || i == SlotTitleOut) continue;
@@ -148,7 +149,7 @@ namespace HVR.Freehand.Internal
                     continue;
                 }
                 if (sliderPage && i == 0) continue;   // the percentage is not a target
-                if (IsColorKind(_menu._nav.PageKind(hand)) && i < 3)
+                if (colorPage != null && i < 3)
                 {
                     // the hue ring (a round area) and the chroma line; the text is no target
                     if (i == 0 && _menu._hands[hand].AimOk == 1)
@@ -157,9 +158,9 @@ namespace HVR.Freehand.Internal
                         float ddy = _menu._hands[hand].AimY - _menu._layout._offsetY[b];
                         float dd = Mathf.Sqrt(ddx * ddx + ddy * ddy) / (ColorDiscR * 1.12f);
                         // the ring, with room on both sides of it since it is thin; the square inside it is a target only when it is the lightness / chroma plane (it only shows the colour otherwise)
-                        if (dd <= 1f && (dd >= 0.6f || ColorMode(_menu._nav.PageKind(hand)) == 1) && dd * dd < best) { best = dd * dd; pick = i; }
+                        if (dd <= 1f && (dd >= 0.6f || colorPage.Mode == 1) && dd * dd < best) { best = dd * dd; pick = i; }
                     }
-                    else if (i == 2 && ColorMode(_menu._nav.PageKind(hand)) == 0)
+                    else if (i == 2 && colorPage.Mode == 0)
                     {
                         float cs = _menu._aim.AimScore(hand, _menu._layout._offsetX[b + 2], _menu._layout._offsetY[b + 2], SliderLen * 0.5f + 0.03f, MenuHalfHeight);
                         if (cs < best) { best = cs; pick = i; }
@@ -188,7 +189,7 @@ namespace HVR.Freehand.Internal
                 float s = _menu._aim.AimScore(hand, hx, _menu._layout._offsetY[b + i], hw, hh);
                 if (s < best) { best = s; pick = i; }
             }
-            if (!desk && IsSliderKind(_menu._nav.PageKind(hand))) _menu._stick.StickSlider(hand);
+            if (!desk && sliderPage) _menu._stick.StickSlider(hand);
             if (!desk && _menu._hands[hand].Flash < 0 && _menu._stick.StickPicks(hand)) pick = _menu._stick.StickPick(hand);   // Allow thumbstick select: the direction of the thumbstick picks the item
             _menu._hands[hand].Hover = _menu._hands[hand].Flash >= 0 ? _menu._hands[hand].Flash : pick;
             _menu._org.UpdateEditDrag(hand);

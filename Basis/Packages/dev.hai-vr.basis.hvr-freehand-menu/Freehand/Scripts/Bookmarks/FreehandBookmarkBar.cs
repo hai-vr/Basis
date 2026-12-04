@@ -222,13 +222,7 @@ namespace HVR.Freehand.Internal
             if (key == KeyProps) return T_Props;
             if (key == KeyShortcuts) return T_Shortcuts;
             if (key == KeyAvatars) return T_Avatar;
-            if (key == KeyBackground) return T_Background;
-            if (key == KeyMenuBackground) return T_MenuBackground;
-            if (key == KeyShadow) return T_Shadow;
-            if (key == KeyBright) return T_Brightness;
-            if (key == KeyTextColor) return T_TextColor;
             if (key == KeyFavPaths) return T_FavPaths;
-            if (key == KeyColorTest) return T_ColorPicker;
             if (key == KeyFavEdit) return T_EditMode;
             if (key == KeyFavOrder) return T_FavOrder;
             if (key == KeyFavRemove) return T_FavRemove;
@@ -388,13 +382,7 @@ namespace HVR.Freehand.Internal
             PushAncestors(hand, key, anchorX, anchorY);   // so that < Back leads to the parent of the page, not to the main menu
             if (key == KeyProps) _menu._nav.OpenPageAt(hand, KindProps, -1, anchorX, anchorY);
             else if (key == KeyShortcuts) _menu._nav.OpenPageAt(hand, KindShortcuts, -1, anchorX, anchorY);
-            else if (key == KeyBackground) _menu._nav.OpenPageAt(hand, KindBgSlider, -1, anchorX, anchorY);
-            else if (key == KeyMenuBackground) _menu._nav.OpenPageAt(hand, KindMenuBgSlider, -1, anchorX, anchorY);
-            else if (key == KeyShadow) _menu._nav.OpenPageAt(hand, KindShadowSlider, -1, anchorX, anchorY);
-            else if (key == KeyBright) _menu._nav.OpenPageAt(hand, KindBrightSlider, -1, anchorX, anchorY);
-            else if (key == KeyTextColor) _menu._nav.OpenPageAt(hand, KindTextColor, -1, anchorX, anchorY);
             else if (key == KeyFavPaths) _menu._nav.OpenPageAt(hand, KindFavPaths, -1, anchorX, anchorY);
-            else if (key == KeyColorTest) _menu._nav.OpenPageAt(hand, KindColorTest, -1, anchorX, anchorY);
             else if (key == KeyFavEdit) _menu._nav.OpenPageAt(hand, KindFavEdit, -1, anchorX, anchorY);
             else if (key == KeyFavOrder) _menu._org.OpenFavOrder(hand, anchorX, anchorY);
             else if (key == KeyFavRemove) _menu._nav.OpenPageAt(hand, KindFavRemove, -1, anchorX, anchorY);
@@ -432,17 +420,13 @@ namespace HVR.Freehand.Internal
         // so that < Back on the page opened from the bookmarks bar goes to its parent like when it was opened by hand.
         internal void PushAncestors(int hand, string key, float anchorX, float anchorY)
         {
-            if (key == KeyBackground || key == KeyMenuBackground || key == KeyShadow || key == KeyBright || key == KeyTextColor)
-            {
-                _menu._own.PushParents(hand, _menu._own.TextSize, anchorX, anchorY);   // Options, Appearance (the parents of Text size, as of every page of Appearance)
-            }
-            else if (key == KeyFavEdit) _menu._nav.PushPage(hand, KindShortcuts, -1, "", anchorX, anchorY);
+            if (key == KeyFavEdit) _menu._nav.PushPage(hand, KindShortcuts, -1, "", anchorX, anchorY);
             else if (key == KeyFavOrder || key == KeyFavRemove)
             {
                 _menu._nav.PushPage(hand, KindShortcuts, -1, "", anchorX, anchorY);
                 _menu._nav.PushPage(hand, KindFavEdit, -1, "", anchorX, anchorY);
             }
-            else if (key == KeyFavPaths || key == KeyColorTest)
+            else if (key == KeyFavPaths)
             {
                 _menu._own.PushParents(hand, _menu._own.Language, anchorX, anchorY);   // (Options, Debug)
             }

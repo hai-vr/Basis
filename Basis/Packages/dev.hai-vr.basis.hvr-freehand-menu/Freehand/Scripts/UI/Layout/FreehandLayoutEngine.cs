@@ -220,16 +220,16 @@ namespace HVR.Freehand.Internal
                     ringTop = LayoutSides(hand, slotBase, anchorX, anchorY, sx);
                     n = 0;
                 }
-                if (IsColorKind(_menu._nav.PageKind(hand)))
+                if (_menu._nav.IsColorPage(hand))
                 {
-                    bool lch = ColorMode(_menu._nav.PageKind(hand)) == 1;
+                    bool lch = _menu._own.ColorOf(hand).Mode == 1;
                     SetOffset(slotBase, anchorX, anchorY - ColorDiscDY);                                                   // the hue ring (its centre)
                     SetOffset(slotBase + 1, lch ? anchorX : anchorX + SliderLen * 0.5f + 0.07f, anchorY - ColorRowDY);          // the chroma percentage; with the lightness: the three values, centred
                     SetOffset(slotBase + 2, anchorX, anchorY - ColorRowDY);                                                // the chroma line (its middle); none with the lightness
                     SetOffset(slotBase + 3, anchorX, lch ? anchorY - ColorRowDY - ColorLineDY : anchorY - ColorResetDY);        // Reset to defaults; with the lightness: the sRGB colour
                     n = 0;
                 }
-                if (IsSliderKind(_menu._nav.PageKind(hand)))
+                if (_menu._nav.IsSliderPage(hand))
                 {
                     SetOffset(slotBase, anchorX + SliderPct, anchorY);                                    // the percentage
                     SetOffset(slotBase + 1, anchorX + SliderStart + SliderLen * 0.5f, anchorY);          // the middle of the line (hover area)

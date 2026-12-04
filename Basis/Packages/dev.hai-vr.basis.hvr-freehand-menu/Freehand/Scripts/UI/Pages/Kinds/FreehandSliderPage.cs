@@ -5,11 +5,10 @@ using static HVR.Freehand.Internal.FreehandPropHost;
 
 namespace HVR.Freehand.Internal
 {
-    // A slider: of an Avatar item or setting favourite (KindSlider), or of an Appearance option. Its one item is the value, which is only a label.
+    // A slider of an Avatar item or setting favourite (KindSlider; the sliders of Appearance are menus of ours, Menus/FreehandOwnMenus.cs). Its one item is the value, which is only a label.
     internal sealed class FreehandSliderPage : FreehandPage
     {
-        private readonly int _kind;
-        public FreehandSliderPage(FreehandMenuCore menu, int kind) : base(menu) { _kind = kind; }
+        public FreehandSliderPage(FreehandMenuCore menu) : base(menu) { }
         public override int Count(int hand) { return 1; }
 
         public override string Label(int hand, int i)
@@ -23,10 +22,6 @@ namespace HVR.Freehand.Internal
 
         public override string Key(int hand)
         {
-            if (_kind == KindBgSlider) return KeyBackground;
-            if (_kind == KindMenuBgSlider) return KeyMenuBackground;
-            if (_kind == KindShadowSlider) return KeyShadow;
-            if (_kind == KindBrightSlider) return KeyBright;
             return m._nav._pageKey[hand * MaxDepth + m._hands[hand].Depth];   // an Avatar item or a setting favourite
         }
     }

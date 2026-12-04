@@ -96,20 +96,21 @@ namespace HVR.Freehand.Internal
             return true;
         }
 
-        // The value of the slider pages of the Appearance options (see IsOptSlider), 0-100, and setting it.
-        internal int OptSliderGet(int kind)
+        // The value of the slider options of Appearance (OptBackground, OptMenuBackground, OptShadow, OptBright: their pages are sliders of ours, Menus/FreehandOwnMenus.cs), 0-100,
+        // and setting it.
+        internal int OptSliderGet(int opt)
         {
-            if (kind == KindMenuBgSlider) return _options.MenuBackground;
-            return kind == KindShadowSlider ? _options.Shadow : (kind == KindBrightSlider ? _options.Brightness : _options.Background);
+            if (opt == OptMenuBackground) return _options.MenuBackground;
+            return opt == OptShadow ? _options.Shadow : (opt == OptBright ? _options.Brightness : _options.Background);
         }
 
-        internal void OptSliderSet(int kind, int v)
+        internal void OptSliderSet(int opt, int v)
         {
             v = v < 0 ? 0 : (v > 100 ? 100 : v);
-            if (OptSliderGet(kind) == v) return;
-            if (kind == KindShadowSlider) _options.Shadow = v;
-            else if (kind == KindBrightSlider) _options.Brightness = v;
-            else if (kind == KindMenuBgSlider) _options.MenuBackground = v;
+            if (OptSliderGet(opt) == v) return;
+            if (opt == OptShadow) _options.Shadow = v;
+            else if (opt == OptBright) _options.Brightness = v;
+            else if (opt == OptMenuBackground) _options.MenuBackground = v;
             else _options.Background = v;
             _menu._settingsFile.SettingsChanged();
         }
@@ -245,11 +246,11 @@ namespace HVR.Freehand.Internal
             int pslot = row;   // the place of the clicked row on the page (the page it opens remembers it for < Back)
             FreehandOwnMenus own = _menu._own;
             if (slot == OptAppearance) { own.Open(hand, own.Appearance, pslot); return true; }
-            if (slot == OptBackground) { _menu._nav.OpenPage(hand, KindBgSlider, -1, pslot); return true; }
-            if (slot == OptMenuBackground) { _menu._nav.OpenPage(hand, KindMenuBgSlider, -1, pslot); return true; }
-            if (slot == OptShadow) { _menu._nav.OpenPage(hand, KindShadowSlider, -1, pslot); return true; }
-            if (slot == OptBright) { _menu._nav.OpenPage(hand, KindBrightSlider, -1, pslot); return true; }
-            if (slot == OptTextColor) { _menu._nav.OpenPage(hand, KindTextColor, -1, pslot); return true; }
+            if (slot == OptBackground) { own.Open(hand, own.Background, pslot); return true; }
+            if (slot == OptMenuBackground) { own.Open(hand, own.MenuBackground, pslot); return true; }
+            if (slot == OptShadow) { own.Open(hand, own.Shadow, pslot); return true; }
+            if (slot == OptBright) { own.Open(hand, own.Bright, pslot); return true; }
+            if (slot == OptTextColor) { own.Open(hand, own.TextColor, pslot); return true; }
             if (slot == OptLock) own.Open(hand, own.Bookmarks, pslot);
             else if (slot == OptSnap) own.Open(hand, own.Snap, pslot);
             else if (slot == OptOrder)

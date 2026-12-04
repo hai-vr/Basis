@@ -71,7 +71,7 @@ namespace HVR.Freehand.Internal
                 return;
             }
             int slot = _menu._hands[hand].Hover;
-            if (slot < 0 || IsSliderKind(_menu._nav.PageKind(hand)) || _menu._label[hand * Slots + slot].Length == 0)
+            if (slot < 0 || _menu._nav.IsSliderPage(hand) || _menu._label[hand * Slots + slot].Length == 0)
             {
                 ShowDot(hand, false, Vector3.zero, 1f);
                 return;

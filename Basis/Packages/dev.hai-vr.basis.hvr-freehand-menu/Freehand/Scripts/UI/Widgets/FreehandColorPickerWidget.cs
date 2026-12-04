@@ -1,17 +1,17 @@
 // UI colour picker: a page that picks an OKLch colour (FreehandMenuHue.shader draws it).
 //
 // (The "ch" square and the swatch of the Text colour row show the colour times the Text brightness factor, as the hovered texts are drawn.)
-// Two forms, chosen by the page kind (ColorMode):
+// Two forms, chosen by the page's colour (FreehandOwnColor.Mode):
 //   0 "ch":  the lightness is fixed. A thin hue ring (dragging sets the hue), inside it a square of the final colour, and under it a chroma line with its disc. Text colour uses this one,
 //            with the lightness the menu always uses.
 //   1 "lch": all three components. The same hue ring, and the square inside it is the lightness / chroma plane of the chosen hue (chroma 0 to ColorSquareC from left to right, lightness
 //            0 to 1 from bottom to top; the colours sRGB cannot show are drawn dark), dragged like the ring. Under it the three values and the sRGB colour.
 //
-// A page that wants a colour ("a consumer") is a page kind: add it to IsColorKind and ColorMode, give its values in ColorL / ColorC / ColorH, take them in ColorSet (called on every
-// frame of a drag) and ColorCommit (called now and then during a drag and at its end: saving, sending). The units are ints: lightness in steps of 0.005 (0-200, or -1 = the lightness the
+// A page that wants a colour ("a consumer") is a menu of ours with a FreehandOwnColor (Menus/FreehandOwnMenu.cs): its form (Mode), its values (L / C / H), Set (called on every
+// frame of a drag) and Commit (called now and then during a drag and at its end: saving, sending). The units are ints: lightness in steps of 0.005 (0-200, or -1 = the lightness the
 // menu uses for its own colours, FreehandPropRegistry.ThemeL), chroma in steps of 0.002 (0-200, i.e. up to 0.4), hue in degrees (0-359). OklchToSrgb gives the sRGB colour of such a colour.
-// Consumers today: Text colour (KindTextColor, "ch") and Debug > Colour picker (KindColorTest, "lch", which changes nothing: it is there to try the picker). A prop has no way to ask for
-// a colour yet: that would be a new item type of the API whose page kind is added here.
+// Consumers today (Menus/FreehandOwnMenus.cs): Text colour ("ch") and Debug > Colour picker ("lch", which changes nothing: it is there to try the picker). A prop has no way to ask
+// for a colour yet: that would be a new item type of the shim that builds such a menu.
 // The menu holds it as _colorPicker.
 
 using TMPro;
@@ -66,51 +66,10 @@ namespace HVR.Freehand.Internal
 
         // ---- the consumers ----
 
-        internal static bool IsColorKind(int kind)
+        // The colour of the page of the hand, null when it is not a colour page (a menu of ours with a colour, FreehandOwnMenu.Color).
+        internal FreehandOwnColor ColorOf(int hand)
         {
-            return kind == KindTextColor || kind == KindColorTest;
-        }
-
-        // 0 = "ch" (fixed lightness), 1 = "lch" (see the top of this file).
-        internal static int ColorMode(int kind)
-        {
-            return kind == KindColorTest ? 1 : 0;
-        }
-
-        internal int ColorL(int kind)
-        {
-            return kind == KindColorTest ? _debugL : -1;
-        }
-
-        internal int ColorC(int kind)
-        {
-            return kind == KindColorTest ? _debugC : _menu._settings._options.TextChroma;
-        }
-
-        internal int ColorH(int kind)
-        {
-            return kind == KindColorTest ? _debugH : _menu._settings._options.TextHue;
-        }
-
-        // The picker has a new colour (on every frame of a drag).
-        internal void ColorSet(int kind, int l, int c, int hue)
-        {
-            if (kind == KindColorTest)
-            {
-                _debugL = l;
-                _debugC = c;
-                _debugH = hue;
-                return;
-            }
-            _menu._settings._options.TextChroma = c;
-            _menu._settings._options.TextHue = hue;
-            _menu._settings.ApplyTextColor();
-        }
-
-        // The colour is to be kept (now and then during a drag, and at its end).
-        internal void ColorCommit(int kind)
-        {
-            if (kind == KindTextColor) _menu._settingsFile.SettingsChanged();
+            return _menu._own.ColorOf(hand);
         }
 
         // ---- the colour itself ----
@@ -148,16 +107,16 @@ namespace HVR.Freehand.Internal
         }
 
         // The texts of a colour page: item 1 and item 3 (items 0 and 2 are the ring and the line: no text).
-        internal string ColorLabel(int kind, int i)
+        internal string ColorLabel(FreehandOwnColor col, int i)
         {
-            if (ColorMode(kind) == 0)
+            if (col.Mode == 0)
             {
-                if (i == 1) return _menu._strings.Percent(ColorC(kind) * 100 / 200);
-                return i == 3 && kind == KindTextColor ? _menu._translations.T(T_Reset) : "";
+                if (i == 1) return _menu._strings.Percent(col.C() * 100 / 200);
+                return "";   // (Reset to defaults is an item of its own: Menus/FreehandOwnMenus.cs)
             }
-            int l = ColorL(kind);
-            int c = ColorC(kind);
-            int hue = ColorH(kind);
+            int l = col.L();
+            int c = col.C();
+            int hue = col.H();
             if (i == 1) return "L " + Thousandths(l * 5) + "   C " + Thousandths(c * 2) + "   h " + hue + "°";
             if (i != 3) return "";
             int key = (l * 201 + c) * 360 + hue;
@@ -176,7 +135,8 @@ namespace HVR.Freehand.Internal
         internal int ColorDragPart(int hand, int slot)
         {
             if (slot != 0) return DragChroma;
-            if (ColorMode(_menu._nav.PageKind(hand)) == 0 || _menu._hands[hand].AimOk == 0) return DragHue;
+            FreehandOwnColor col = ColorOf(hand);
+            if (col == null || col.Mode == 0 || _menu._hands[hand].AimOk == 0) return DragHue;
             float dx = Mathf.Abs(_menu._hands[hand].AimX - _menu._layout._offsetX[hand * Slots]);
             float dy = Mathf.Abs(_menu._hands[hand].AimY - _menu._layout._offsetY[hand * Slots]);
             float half = ColorDiscR * (ColorSquare + 0.06f);   // (a little room around the square: its edges are the ends of the ranges)
@@ -186,16 +146,16 @@ namespace HVR.Freehand.Internal
         // The colour page: the picker (see the top of this file), the chroma line of the "ch" form, and the drag that changes the colour.
         internal void ShowColorPage(int hand, float k)
         {
-            int kind = _menu._nav.PageKind(hand);
-            int mode = ColorMode(kind);
+            FreehandOwnColor col = ColorOf(hand);
+            int mode = col.Mode;
             float anchorX = _menu._nav._backX[hand * MaxDepth + _menu._hands[hand].Depth];
             float anchorY = _menu._nav._backY[hand * MaxDepth + _menu._hands[hand].Depth];
             float cy = anchorY - ColorDiscDY;
             float ly = anchorY - ColorRowDY;
             float lx0 = anchorX - SliderLen * 0.5f;
-            int l = ColorL(kind);
-            int c = ColorC(kind);
-            int hue = ColorH(kind);
+            int l = col.L();
+            int c = col.C();
+            int hue = col.H();
             if (_menu._input[hand].Drag == 1 && _menu._hands[hand].AimOk == 1)
             {
                 float dx = _menu._hands[hand].AimX - anchorX;
@@ -228,12 +188,12 @@ namespace HVR.Freehand.Internal
                 if (set)
                 {
                     _menu._input[hand].DragSet = 1;
-                    ColorSet(kind, l, c, hue);
+                    col.Set(l, c, hue);
                 }
                 if (_menu._input[hand].DragSet == 1 && Time.time >= _menu._input[hand].DragAt)
                 {
                     _menu._input[hand].DragAt = Time.time + SliderApplySeconds;
-                    ColorCommit(kind);
+                    col.Commit?.Invoke();
                 }
             }
             // the picker: an object of its own, centre on the sphere, as big as the ring

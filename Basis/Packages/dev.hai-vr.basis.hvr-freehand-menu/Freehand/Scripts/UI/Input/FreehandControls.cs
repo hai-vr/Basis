@@ -312,7 +312,7 @@ namespace HVR.Freehand.Internal
             {
                 _menu._hands[hand].Opened = 0;
                 // a "settings" page (rows of label + value) has no hold-and-release: releasing the button over a row does nothing
-                if (_menu._hands[hand].Open == 1 && _menu._hands[hand].Hover >= 0 && ReleaseActivates(hand) && !(_menu._nav.PageKind(hand) != KindMain && (_menu._layout.PageLayout(hand) == LaySettings || IsSliderKind(_menu._nav.PageKind(hand)))) && _menu._hands[hand].Hover != SlotStar && _menu._hands[hand].Hover != SlotLeft && _menu._hands[hand].Hover != SlotRight && _menu._hands[hand].Hover != SlotClose)
+                if (_menu._hands[hand].Open == 1 && _menu._hands[hand].Hover >= 0 && ReleaseActivates(hand) && !(_menu._nav.PageKind(hand) != KindMain && (_menu._layout.PageLayout(hand) == LaySettings || _menu._nav.IsSliderPage(hand))) && _menu._hands[hand].Hover != SlotStar && _menu._hands[hand].Hover != SlotLeft && _menu._hands[hand].Hover != SlotRight && _menu._hands[hand].Hover != SlotClose)
                 {
                     int item = _menu._hands[hand].Hover;
                     bool keepOpen = _menu._router.Activate(hand, item);
@@ -341,7 +341,7 @@ namespace HVR.Freehand.Internal
             _menu._hands[hand].Opened = 0;
             int slot = _menu._hands[hand].Hover;
             if (_menu._org.OrgTopPage(hand) && _menu._org.EditPress(hand, slot)) return;   // edit mode: the handle starts a drag, the "x" takes an item out of its group
-            if (IsColorKind(_menu._nav.PageKind(hand)) && (slot == 0 || slot == 2))
+            if (_menu._nav.IsColorPage(hand) && (slot == 0 || slot == 2))
             {
                 _menu._router.Click(hand, slot);
                 _menu._input[hand].Drag = 1;            // the hue / the chroma (and lightness) follows the aim while the trigger / mouse button stays held
@@ -350,7 +350,7 @@ namespace HVR.Freehand.Internal
                 _menu._input[hand].DragSet = 0;
                 return;
             }
-            if (IsSliderKind(_menu._nav.PageKind(hand)) && slot == 1)
+            if (_menu._nav.IsSliderPage(hand) && slot == 1)
             {
                 _menu._router.Click(hand, slot);
                 _menu._slider.StartDrag(hand);   // the value follows the aim while the trigger / mouse button stays held

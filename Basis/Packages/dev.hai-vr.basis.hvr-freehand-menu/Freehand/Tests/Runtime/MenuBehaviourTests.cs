@@ -627,11 +627,11 @@ namespace HVR.Freehand.Tests
             yield return _m.ClickLabel("Appearance");
             Assert.AreEqual("50%", RowValue("Background opacity"));
             Assert.IsNotNull(GameObject.Find("MenuGlow" + R), "the faint background is drawn");
-            _m.Menu._settings.OptSliderSet(FreehandNavigation.KindMenuBgSlider, 0);
+            _m.Menu._settings.OptSliderSet(FreehandSettingsPages.OptMenuBackground, 0);
             yield return _m.Settle();
             Assert.AreEqual("0%", RowValue("Background opacity"));
             Assert.IsNull(GameObject.Find("MenuGlow" + R), "at 0% it is not drawn at all");
-            _m.Menu._settings.OptSliderSet(FreehandNavigation.KindMenuBgSlider, 40);
+            _m.Menu._settings.OptSliderSet(FreehandSettingsPages.OptMenuBackground, 40);
             yield return _m.Settle();
             var glow = GameObject.Find("MenuGlow" + R);
             Assert.IsNotNull(glow, "and it comes back");

@@ -139,10 +139,10 @@ namespace HVR.Freehand.Internal
 
                 Slider(ap, refresh, Local("text_color_hue"), 0, 359, ValueDisplayMode.Degrees, () => o.TextHue, v => { o.TextHue = v; s.ApplyTextColor(); menu._settingsFile.SettingsChanged(); });
                 Slider(ap, refresh, Local("text_color_chroma"), 0, 200, ValueDisplayMode.Raw, () => o.TextChroma, v => { o.TextChroma = v; s.ApplyTextColor(); menu._settingsFile.SettingsChanged(); });
-                Slider(ap, refresh, t.Label(T_Brightness), 0, 100, ValueDisplayMode.Percentage, () => o.Brightness, v => s.OptSliderSet(KindBrightSlider, v));
-                Slider(ap, refresh, t.Label(T_Shadow), 0, 100, ValueDisplayMode.Percentage, () => o.Shadow, v => s.OptSliderSet(KindShadowSlider, v));
-                Slider(ap, refresh, t.Label(T_Background), 0, 100, ValueDisplayMode.Percentage, () => o.Background, v => s.OptSliderSet(KindBgSlider, v));
-                Slider(ap, refresh, t.Label(T_MenuBackground), 0, 100, ValueDisplayMode.Percentage, () => o.MenuBackground, v => s.OptSliderSet(KindMenuBgSlider, v));
+                Slider(ap, refresh, t.Label(T_Brightness), 0, 100, ValueDisplayMode.Percentage, () => o.Brightness, v => s.OptSliderSet(OptBright, v));
+                Slider(ap, refresh, t.Label(T_Shadow), 0, 100, ValueDisplayMode.Percentage, () => o.Shadow, v => s.OptSliderSet(OptShadow, v));
+                Slider(ap, refresh, t.Label(T_Background), 0, 100, ValueDisplayMode.Percentage, () => o.Background, v => s.OptSliderSet(OptBackground, v));
+                Slider(ap, refresh, t.Label(T_MenuBackground), 0, 100, ValueDisplayMode.Percentage, () => o.MenuBackground, v => s.OptSliderSet(OptMenuBackground, v));
 
                 Toggle(ap, refresh, t.Label(T_Center), () => o.CenterVr == 1, v => { o.CenterVr = (byte)(v ? 1 : 0); menu._settingsFile.SettingsChanged(); });
 

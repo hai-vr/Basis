@@ -143,8 +143,7 @@ namespace HVR.Freehand.Internal
         internal bool StickPicks(int hand)
         {
             if (_menu._settings._options.StickSelect == 0 || _menu._input[hand].StickUsed == 0) return false;
-            int kind = _menu._nav.PageKind(hand);
-            return !IsColorKind(kind);
+            return !_menu._nav.IsColorPage(hand);
         }
 
         // The slot of the item the thumbstick of the hand points at: -1 for none.
@@ -155,7 +154,7 @@ namespace HVR.Freehand.Internal
             bool main = kind == KindMain;
             bool hasBack = !main && _menu._label[b + SlotBack].Length > 0;
             if (_menu._input[hand].StickOut == 0) return hasBack ? SlotBack : -1;   // at rest: < Back
-            if (IsSliderKind(kind)) return 1;                         // pushed: the slider (item 1 of a slider page)
+            if (_menu._nav.IsSliderPage(hand)) return 1;                         // pushed: the slider (item 1 of a slider page)
             int n = _menu._router.ItemCount(hand);
             if (n > MaxRows) n = MaxRows;
             int count = 0;

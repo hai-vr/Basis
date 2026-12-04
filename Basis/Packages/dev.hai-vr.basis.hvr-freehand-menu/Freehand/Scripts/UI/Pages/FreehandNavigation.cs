@@ -30,12 +30,6 @@ namespace HVR.Freehand.Internal
         internal const int KindSlider = 8;                  // a slider of Avatar: < Back, the percentage, and a horizontal line with a disc (page argument: its row)
         internal const int KindFavPaths = 11;               // "Favourite paths": the technical path saved for each favourite, one per line
         internal const int KindShortcuts = 13;              // "Favourites": the ON / OFF setting favourites of Basis
-        internal const int KindTextColor = 21;              // Text colour: a hue ring, a chroma slider and Reset to defaults
-        internal const int KindColorTest = 22;              // Debug > Colour picker: the colour picker with all three components (lightness, chroma, hue); it changes nothing
-        internal const int KindBrightSlider = 20;           // the slider of the Text brightness option
-        internal const int KindShadowSlider = 19;           // the slider of the Text shadow option
-        internal const int KindBgSlider = 17;               // the slider of the Text background opacity option (as a KindSlider page, without an Avatar item)
-        internal const int KindMenuBgSlider = 27;           // the slider of the Background opacity option
         internal const int KindFavEdit = 23;                // Favourites > Edit mode: a description, Change order and groups (the Favourites page in edit mode), Remove favourites
         internal const int KindFavRemove = 24;              // Favourites > Edit mode > Remove favourites: each setting favourite, with a Remove button
         internal const int KindPropSlider = 29;             // the slider of a prop's item (page argument: the registry place of its menu; page key: FreehandBookmarkBar.PropSliderKey)
@@ -57,9 +51,22 @@ namespace HVR.Freehand.Internal
 
         // ---- The page stack (per hand) ----
         internal int[] _kind;                       // hand * MaxDepth + depth: page kind
+        // The slider pages made by hand (of an Avatar item or a setting favourite, of a prop's item); IsSliderPage also counts the slider pages of ours (Appearance).
         internal static bool IsSliderKind(int kind)
         {
-            return kind == KindSlider || kind == KindPropSlider || IsOptSlider(kind);
+            return kind == KindSlider || kind == KindPropSlider;
+        }
+
+        // The page of the hand is a slider: item 0 is its value, item 1 the line and its disc (UI/Widgets/FreehandSliderWidget.cs).
+        internal bool IsSliderPage(int hand)
+        {
+            return IsSliderKind(PageKind(hand)) || _menu._own.SliderOf(hand) != null;
+        }
+
+        // The page of the hand is a colour picker (UI/Widgets/FreehandColorPickerWidget.cs).
+        internal bool IsColorPage(int hand)
+        {
+            return _menu._own.ColorOf(hand) != null;
         }
 
         // Pages of a prop: their page argument is the registry place of the prop's menu.
@@ -71,12 +78,6 @@ namespace HVR.Freehand.Internal
         internal string CurrentPageKey(int hand)
         {
             return _pageKey[hand * MaxDepth + _menu._hands[hand].Depth];
-        }
-
-        // The slider pages of the Appearance options (Text brightness, Text shadow, Text background opacity, Background opacity): no Avatar item, a value of their own.
-        internal static bool IsOptSlider(int kind)
-        {
-            return kind == KindShadowSlider || kind == KindBgSlider || kind == KindBrightSlider || kind == KindMenuBgSlider;
         }
 
         internal int[] _pageArg;                    // hand * MaxDepth + depth: the registry slot of a KindProp page, the place of the group of a KindGroup page, the index in _avAll of the item of a KindSlider / KindChoice page, -1 for the other sub-menus

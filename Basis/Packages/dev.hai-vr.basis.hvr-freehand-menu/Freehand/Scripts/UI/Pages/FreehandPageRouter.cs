@@ -149,15 +149,9 @@ namespace HVR.Freehand.Internal
             _pages[KindFolder] = new FreehandAvatarPage(_menu, KindFolder);
             _pages[KindShortcuts] = new FreehandAvatarPage(_menu, KindShortcuts);
             _pages[KindChoice] = new FreehandChoicePage(_menu);
-            _pages[KindSlider] = new FreehandSliderPage(_menu, KindSlider);
-            _pages[KindBgSlider] = new FreehandSliderPage(_menu, KindBgSlider);
-            _pages[KindMenuBgSlider] = new FreehandSliderPage(_menu, KindMenuBgSlider);
-            _pages[KindShadowSlider] = new FreehandSliderPage(_menu, KindShadowSlider);
-            _pages[KindBrightSlider] = new FreehandSliderPage(_menu, KindBrightSlider);
+            _pages[KindSlider] = new FreehandSliderPage(_menu);
             _pages[KindPropSlider] = new FreehandPropSliderPage(_menu);
             _pages[KindFavPaths] = new FreehandFavPathsPage(_menu);
-            _pages[KindTextColor] = new FreehandColorPage(_menu, KindTextColor);
-            _pages[KindColorTest] = new FreehandColorPage(_menu, KindColorTest);
             _pages[KindFavEdit] = new FreehandFavEditPage(_menu);
             _pages[KindFavRemove] = new FreehandFavRemovePage(_menu);
             for (int k = 0; k < _pages.Length; k++)

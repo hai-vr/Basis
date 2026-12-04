@@ -68,7 +68,8 @@ namespace HVR.Freehand.Internal
 
         internal int SliderPercent(int hand)
         {
-            if (IsOptSlider(_menu._nav.PageKind(hand))) return _menu._input[hand].Drag == 1 ? Mathf.RoundToInt(_menu._input[hand].DragFrac * 100f) : _menu._settings.OptSliderGet(_menu._nav.PageKind(hand));
+            FreehandOwnSlider own = _menu._own.SliderOf(hand);
+            if (own != null) return _menu._input[hand].Drag == 1 ? Mathf.RoundToInt(_menu._input[hand].DragFrac * 100f) : own.Get();
             if (_menu._nav.PageKind(hand) == KindPropSlider)
             {
                 int at = _menu._bookmarkBar.PageSliderItem(hand);
@@ -82,9 +83,10 @@ namespace HVR.Freehand.Internal
 
         internal void ApplySlider(int hand)
         {
-            if (IsOptSlider(_menu._nav.PageKind(hand)))
+            FreehandOwnSlider own = _menu._own.SliderOf(hand);
+            if (own != null)
             {
-                _menu._settings.OptSliderSet(_menu._nav.PageKind(hand), Mathf.RoundToInt(_menu._input[hand].DragFrac * 100f));
+                own.Set(Mathf.RoundToInt(_menu._input[hand].DragFrac * 100f));
                 return;
             }
             if (_menu._nav.PageKind(hand) == KindPropSlider)
@@ -109,10 +111,11 @@ namespace HVR.Freehand.Internal
 
         internal void StartDrag(int hand)
         {
-            if (IsOptSlider(_menu._nav.PageKind(hand)))
+            FreehandOwnSlider own = _menu._own.SliderOf(hand);
+            if (own != null)
             {
                 _menu._input[hand].Drag = 1;
-                _menu._input[hand].DragFrac = _menu._settings.OptSliderGet(_menu._nav.PageKind(hand)) / 100f;
+                _menu._input[hand].DragFrac = own.Get() / 100f;
                 _menu._input[hand].DragAt = 0f;
                 _menu._input[hand].DragSet = 0;
                 return;
@@ -148,10 +151,11 @@ namespace HVR.Freehand.Internal
         // The trigger / mouse button was released (or the page changed, or the menu closed): the value is applied one last time.
         internal void EndDrag(int hand)
         {
-            if (_menu._input[hand].Drag == 1 && IsColorKind(_menu._nav.PageKind(hand)) && _menu._input[hand].DragSet == 1) _menu._colorPicker.ColorCommit(_menu._nav.PageKind(hand));
+            FreehandOwnColor col = _menu._own.ColorOf(hand);
+            if (_menu._input[hand].Drag == 1 && col != null && _menu._input[hand].DragSet == 1) col.Commit?.Invoke();
             _menu._org._edDrag[hand] = 0;   // an Avatar edit drag that is not released by the trigger (the menu closed, the page changed) is cancelled
             if (_menu._input[hand].Drag == 0) return;
-            if (IsSliderKind(_menu._nav.PageKind(hand)) && _menu._input[hand].DragSet == 1) ApplySlider(hand);
+            if (_menu._nav.IsSliderPage(hand) && _menu._input[hand].DragSet == 1) ApplySlider(hand);
             if (_menu._nav.PageKind(hand) == KindPropSlider)
             {
                 int at = _menu._bookmarkBar.PageSliderItem(hand);
@@ -172,18 +176,19 @@ namespace HVR.Freehand.Internal
         // Draws the slider of the current page (line, disc) and moves the value while it is dragged.
         internal void ShowSlider(int hand, float k)
         {
-            if (IsColorKind(_menu._nav.PageKind(hand)))
+            if (_menu._nav.IsColorPage(hand))
             {
                 _menu._colorPicker.ShowColorPage(hand, k);
                 return;
             }
             _menu._colorPicker.HideHue(hand);
-            if (!IsSliderKind(_menu._nav.PageKind(hand)))
+            if (!_menu._nav.IsSliderPage(hand))
             {
                 HideSlider(hand);
                 return;
             }
-            bool bg = IsOptSlider(_menu._nav.PageKind(hand));
+            FreehandOwnSlider own = _menu._own.SliderOf(hand);
+            bool bg = own != null;   // a slider of ours (Appearance): no Avatar item, a value of its own
             int ps = _menu._bookmarkBar.PageSliderItem(hand);
             int fv = bg || ps >= 0 ? -1 : _menu._favs.FavPageIndex(hand);
             HVRVixxyMenuItem item = bg || ps >= 0 || fv >= 0 ? null : _menu._avatarRows.PageItem(hand);
@@ -196,7 +201,7 @@ namespace HVR.Freehand.Internal
             float anchorY = _menu._nav._backY[hand * MaxDepth + _menu._hands[hand].Depth];
             Vector3 pL = _menu._layout.PosAt(hand, anchorX + SliderStart, anchorY);
             Vector3 pR = _menu._layout.PosAt(hand, anchorX + SliderStart + SliderLen, anchorY);
-            float cur = bg ? _menu._settings.OptSliderGet(_menu._nav.PageKind(hand)) / 100f : ps >= 0 ? _menu._propHost._registry.SliderFraction(ps) : (fv >= 0 ? _menu._favs.FavFraction(fv) : SliderFraction(item));
+            float cur = bg ? own.Get() / 100f : ps >= 0 ? _menu._propHost._registry.SliderFraction(ps) : (fv >= 0 ? _menu._favs.FavFraction(fv) : SliderFraction(item));
             if (_menu._input[hand].Drag == 1)
             {
                 float aimed = _menu._input[hand].StickDrag == 1 ? _menu._input[hand].StickFrac : AimFraction(hand, anchorX, _menu._input[hand].DragFrac);   // (Allow thumbstick select: the angle of the thumbstick)

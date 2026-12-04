@@ -1,7 +1,8 @@
 // The menu's own menus that are built through the private API (Menus/FreehandMenuApi.cs), the same way a prop's menus are: Options, Appearance, the pages of choices under them,
 // Debug and Language. Each is a FreehandMenuSpec with FreehandItemSpec items, registered once with RegisterOwn when the menu starts; what props cannot ask for rides on
 // FreehandOwnMenu / FreehandOwnItem (Menus/FreehandOwnMenu.cs). What the settings mean and what a click on them does stays in UI/Pages/FreehandSettingsPages.cs.
-// Pages that are still made by hand (FreehandPage subclasses): the main menu, Props, Avatar, Favourites and their pages, the sliders and the colour pages.
+// The sliders of Appearance and the colour pages are menus of ours too: their widget is bound with FreehandOwnMenu.Slider / .Color.
+// Pages that are still made by hand (FreehandPage subclasses): the main menu, Props, Avatar, Favourites and their pages, the sliders of avatars, favourites and props.
 // The menu holds it as _own.
 
 using System;
@@ -36,6 +37,12 @@ namespace HVR.Freehand.Internal
         internal readonly FreehandOwnMenu ContentLanguage = new FreehandOwnMenu { Key = KeyContentLanguage, TitleText = T_ContentLang };
         internal readonly FreehandOwnMenu Debug = new FreehandOwnMenu { Key = KeyDebug, TitleText = T_Debug };
         internal readonly FreehandOwnMenu Language = new FreehandOwnMenu { Key = KeyLanguage, TitleText = T_Language };
+        internal readonly FreehandOwnMenu Background = new FreehandOwnMenu { Key = KeyBackground, TitleText = T_Background };
+        internal readonly FreehandOwnMenu MenuBackground = new FreehandOwnMenu { Key = KeyMenuBackground, TitleText = T_MenuBackground };
+        internal readonly FreehandOwnMenu Shadow = new FreehandOwnMenu { Key = KeyShadow, TitleText = T_Shadow };
+        internal readonly FreehandOwnMenu Bright = new FreehandOwnMenu { Key = KeyBright, TitleText = T_Brightness };
+        internal readonly FreehandOwnMenu TextColor = new FreehandOwnMenu { Key = KeyTextColor, TitleText = T_TextColor };
+        internal readonly FreehandOwnMenu ColorTest = new FreehandOwnMenu { Key = KeyColorTest, TitleText = T_ColorPicker };
 
         private FreehandOwnMenu[] _all;
 
@@ -46,7 +53,7 @@ namespace HVR.Freehand.Internal
         // Called from Start, once the translations are there: every menu is registered through the API.
         internal void Build()
         {
-            _all = new[] { Options, Appearance, TextSize, TextSizeDesktop, Snap, Bookmarks, Share, Alyx, ContentLanguage, Debug, Language };
+            _all = new[] { Options, Appearance, TextSize, TextSizeDesktop, Snap, Bookmarks, Share, Alyx, ContentLanguage, Debug, Language, Background, MenuBackground, Shadow, Bright, TextColor, ColorTest };
             Appearance.Parent = Options;
             TextSize.Parent = Appearance;
             TextSizeDesktop.Parent = Appearance;
@@ -57,6 +64,12 @@ namespace HVR.Freehand.Internal
             ContentLanguage.Parent = Options;
             Debug.Parent = Options;
             Language.Parent = Debug;
+            Background.Parent = Appearance;
+            MenuBackground.Parent = Appearance;
+            Shadow.Parent = Appearance;
+            Bright.Parent = Appearance;
+            TextColor.Parent = Appearance;
+            ColorTest.Parent = Debug;
 
             Register(Options, FreehandLayout.Settings, SettingRows(OptionList, true));
             Register(Appearance, FreehandLayout.Settings, SettingRows(AppearanceList, false));
@@ -70,6 +83,39 @@ namespace HVR.Freehand.Internal
             Register(Debug, FreehandLayout.Settings, DebugItems());
             Language.Count = LanguageRows;
             Register(Language, FreehandLayout.Vertical, LanguageItems(), FreehandPositionHint.Up);   // (goes up from < Back, its title on top)
+            RegisterSlider(Background, OptBackground);
+            RegisterSlider(MenuBackground, OptMenuBackground);
+            RegisterSlider(Shadow, OptShadow);
+            RegisterSlider(Bright, OptBright);
+            TextColor.Color = new FreehandOwnColor
+            {
+                Mode = 0,
+                L = () => -1,   // the lightness the menu uses for its own colours
+                C = () => O.TextChroma,
+                H = () => O.TextHue,
+                Set = (l, c, hue) =>
+                {
+                    O.TextChroma = c;
+                    O.TextHue = hue;
+                    S.ApplyTextColor();
+                },
+                Commit = () => _menu._settingsFile.SettingsChanged(),
+            };
+            Register(TextColor, FreehandLayout.Vertical, ColorItems(TextColor, true));
+            ColorTest.Color = new FreehandOwnColor
+            {
+                Mode = 1,
+                L = () => _menu._colorPicker._debugL,   // (not saved, used by nothing: it is there to try the picker)
+                C = () => _menu._colorPicker._debugC,
+                H = () => _menu._colorPicker._debugH,
+                Set = (l, c, hue) =>
+                {
+                    _menu._colorPicker._debugL = l;
+                    _menu._colorPicker._debugC = c;
+                    _menu._colorPicker._debugH = hue;
+                },
+            };
+            Register(ColorTest, FreehandLayout.Vertical, ColorItems(ColorTest, false));
         }
 
         private void Register(FreehandOwnMenu own, FreehandLayout layout, FreehandItemSpec[] items, FreehandPositionHint hint = FreehandPositionHint.Default)
@@ -81,6 +127,42 @@ namespace HVR.Freehand.Internal
         private static FreehandItemSpec Item(string id, FreehandOwnItem own, int extraFlags = 0)
         {
             return new FreehandItemSpec { Id = id, LabelKey = "", Value = "", ValueKey = "", LabelRaw = "", Own = own, ExtraFlags = extraFlags };
+        }
+
+        // A slider page of ours (an Appearance option, 0-100): its one item is the percentage, which is only a label; the line and its disc are the slider widget's.
+        private void RegisterSlider(FreehandOwnMenu own, int opt)
+        {
+            own.Slider = new FreehandOwnSlider { Get = () => S.OptSliderGet(opt), Set = v => S.OptSliderSet(opt, v) };
+            FreehandItemSpec value = Item("value", new FreehandOwnItem
+            {
+                Label = (h, i) => _menu._strings.Percent(_menu._slider.SliderPercent(h)),
+                TextKey = (h, i) => -1,
+            }, FlagNoClick);
+            Register(own, FreehandLayout.Horizontal, new[] { value });
+        }
+
+        // The four items of a colour page: the hue ring, a text, the chroma line, a text (Reset to defaults when it resets; the sRGB colour in the "lch" form).
+        private FreehandItemSpec[] ColorItems(FreehandOwnMenu own, bool reset)
+        {
+            FreehandItemSpec[] items = new FreehandItemSpec[4];
+            for (int r = 0; r < 4; r++)
+            {
+                FreehandOwnItem item = new FreehandOwnItem
+                {
+                    Label = (h, i) => _menu._colorPicker.ColorLabel(own.Color, i),
+                    TextKey = (h, i) => -1,
+                };
+                if (reset && r == 3)
+                {
+                    item = new FreehandOwnItem
+                    {
+                        Text = T_Reset,
+                        Activate = (h, i) => S.ActivateTextColor(i),
+                    };
+                }
+                items[r] = Item("color-" + r, item, reset && r == 3 ? 0 : FlagNoClick);   // only Reset to defaults is clicked; the ring, the square and the line are dragged
+            }
+            return items;
         }
 
         // ---- finding and opening ----
@@ -97,6 +179,18 @@ namespace HVR.Freehand.Internal
         internal FreehandOwnMenu PageMenu(int hand)
         {
             return _menu._nav.PageKind(hand) == KindOwn ? _menu._propHost._registry.OwnMenu[_menu._nav.PageArg(hand)] : null;
+        }
+
+        // The slider of the page of the hand when it is a slider page of ours, null otherwise.
+        internal FreehandOwnSlider SliderOf(int hand)
+        {
+            return _menu._nav.PageKind(hand) == KindOwn ? _menu._propHost._registry.OwnMenu[_menu._nav.PageArg(hand)]?.Slider : null;
+        }
+
+        // The colour of the page of the hand when it is a colour picker page of ours, null otherwise.
+        internal FreehandOwnColor ColorOf(int hand)
+        {
+            return _menu._nav.PageKind(hand) == KindOwn ? _menu._propHost._registry.OwnMenu[_menu._nav.PageArg(hand)]?.Color : null;
         }
 
         // Opens the menu from the item in `slot` of the current page (its < Back goes where that item is).
@@ -220,7 +314,7 @@ namespace HVR.Freehand.Internal
             items[RowColorPicker] = Item("color-picker", new FreehandOwnItem
             {
                 Text = T_ColorPickerSub,
-                Activate = (h, i) => { _menu._nav.OpenPage(h, KindColorTest, -1, i); return true; },
+                Opens = ColorTest,
             }, FlagCenter);
             items[RowLanguage] = Item("language", new FreehandOwnItem
             {
