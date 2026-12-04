@@ -410,13 +410,12 @@ namespace HVR.Freehand.Internal
         internal int PageDescKey(int hand)
         {
             int kind = _menu._nav.PageKind(hand);
-            if (kind == KindOwn)
+            if (IsOwnKind(kind))
             {
                 // one of our own menus whose first item is a description (FlagDesc)
                 FreehandOwnItem first = _menu._menus.OwnItemAt(hand, 0);
                 return first != null && (_menu._router.ItemFlags(hand, 0) & FlagDesc) != 0 ? first.TextKeyAt(hand, 0) : -1;
             }
-            if (kind == KindFavEdit) return FavEditDescKey();
             return -1;
         }
 

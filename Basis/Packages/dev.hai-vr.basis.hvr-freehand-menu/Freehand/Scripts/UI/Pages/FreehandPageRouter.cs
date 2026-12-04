@@ -140,10 +140,10 @@ namespace HVR.Freehand.Internal
         internal void InitPages()
         {
             _pages = new FreehandPage[Kinds];
-            _pages[KindMain] = new FreehandMainPage(_menu);
             _pages[KindProps] = new FreehandPropsPage(_menu);
             _pages[KindProp] = new FreehandPropPage(_menu);
             _pages[KindOwn] = new FreehandPropPage(_menu);   // our own menus: drawn by the page of the props' menus (Menus/FreehandOwnMenus.cs)
+            _pages[KindMain] = _pages[KindOwn];              // the main menu is one of them
             _pages[KindAvatar] = new FreehandAvatarPage(_menu, KindAvatar);
             _pages[KindGroup] = new FreehandAvatarPage(_menu, KindGroup);
             _pages[KindFolder] = new FreehandAvatarPage(_menu, KindFolder);
@@ -151,9 +151,6 @@ namespace HVR.Freehand.Internal
             _pages[KindChoice] = new FreehandChoicePage(_menu);
             _pages[KindSlider] = new FreehandSliderPage(_menu);
             _pages[KindPropSlider] = new FreehandPropSliderPage(_menu);
-            _pages[KindFavPaths] = new FreehandFavPathsPage(_menu);
-            _pages[KindFavEdit] = new FreehandFavEditPage(_menu);
-            _pages[KindFavRemove] = new FreehandFavRemovePage(_menu);
             for (int k = 0; k < _pages.Length; k++)
             {
                 if (_pages[k] == null) _pages[k] = _pages[KindMain];   // (every number has a page; the free ones are never opened)

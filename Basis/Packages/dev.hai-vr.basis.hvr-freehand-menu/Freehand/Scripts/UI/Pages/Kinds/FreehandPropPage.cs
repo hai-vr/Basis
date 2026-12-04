@@ -9,6 +9,7 @@ namespace HVR.Freehand.Internal
     // A menu built through the private API (Menus/FreehandMenuApi.cs), page argument: its registry place. Two page kinds use it:
     //  - KindProp: a prop's menu or one of its nested sub-menus. Activating an item tells the prop (ActivatePropItem).
     //  - KindOwn: one of the menu's own menus (Menus/FreehandOwnMenus.cs). Its items' texts are read live (FreehandOwnItem) and a click runs the item's own code.
+    //    The main menu (KindMain, the root of the page stack) is one of ours too: FreehandMenuApi.PagePlace gives its place.
     internal sealed class FreehandPropPage : FreehandPage
     {
         public FreehandPropPage(FreehandMenuCore menu) : base(menu) { }
@@ -16,13 +17,13 @@ namespace HVR.Freehand.Internal
 
         private int At(int hand, int i)
         {
-            return m._nav.PageArg(hand) * MaxItems + m._menus.RealItem(hand, i);
+            return m._menus.PagePlace(hand) * MaxItems + m._menus.RealItem(hand, i);
         }
 
         // Our own item at place i (null on a prop's page).
         private FreehandOwnItem Own(int hand, int i)
         {
-            return m._nav.PageKind(hand) == KindOwn ? m._propHost._registry.OwnItem[At(hand, i)] : null;
+            return IsOwnKind(m._nav.PageKind(hand)) ? m._propHost._registry.OwnItem[At(hand, i)] : null;
         }
 
         public override string Label(int hand, int i)
@@ -62,7 +63,8 @@ namespace HVR.Freehand.Internal
 
         public override int ValueLang(int hand, int i)
         {
-            if (Own(hand, i) != null) return Lang(hand, i);
+            FreehandOwnItem own = Own(hand, i);
+            if (own != null) return own.ValueLang != null ? own.ValueLang(hand, i) : Lang(hand, i);
             return m._propHost._registry.ValueLang[At(hand, i)];
         }
 
@@ -83,7 +85,7 @@ namespace HVR.Freehand.Internal
 
         public override int Layout(int hand)
         {
-            int lay = m._propHost._registry.Layout[m._nav.PageArg(hand)];
+            int lay = m._propHost._registry.Layout[m._menus.PagePlace(hand)];
             if (lay == LayCardinal && m._menus.ShownItems(hand) > 4) return LayRadial;
             return lay;
         }

@@ -2,12 +2,15 @@
 // Debug and Language. Each is a FreehandMenuSpec with FreehandItemSpec items, registered once with RegisterOwn when the menu starts; what props cannot ask for rides on
 // FreehandOwnMenu / FreehandOwnItem (Menus/FreehandOwnMenu.cs). What the settings mean and what a click on them does stays in UI/Pages/FreehandSettingsPages.cs.
 // The sliders of Appearance and the colour pages are menus of ours too: their widget is bound with FreehandOwnMenu.Slider / .Color.
-// Pages that are still made by hand (FreehandPage subclasses): the main menu, Props, Avatar, Favourites and their pages, the sliders of avatars, favourites and props.
+// The main menu (the root of the page stack, KindMain), Favourites > Edit mode and Remove favourites, and Debug > Favourite paths are menus of ours too.
+// Pages that are still made by hand (FreehandPage subclasses): Props, Avatar and its groups, folders and choices, Favourites, Change order, the sliders of avatars, favourites and props.
 // The menu holds it as _own.
 
 using System;
 using static HVR.Freehand.Internal.FreehandBookmarkBar;
 using static HVR.Freehand.Internal.FreehandDebugRows;
+using static HVR.Freehand.Internal.FreehandMainItems;
+using static HVR.Freehand.Internal.FreehandSlots;
 using static HVR.Freehand.Internal.FreehandMenuCore;
 using static HVR.Freehand.Internal.FreehandNavigation;
 using static HVR.Freehand.Internal.FreehandPropHost;
@@ -43,6 +46,10 @@ namespace HVR.Freehand.Internal
         internal readonly FreehandOwnMenu Bright = new FreehandOwnMenu { Key = KeyBright, TitleText = T_Brightness };
         internal readonly FreehandOwnMenu TextColor = new FreehandOwnMenu { Key = KeyTextColor, TitleText = T_TextColor };
         internal readonly FreehandOwnMenu ColorTest = new FreehandOwnMenu { Key = KeyColorTest, TitleText = T_ColorPicker };
+        internal readonly FreehandOwnMenu Main = new FreehandOwnMenu { Key = KeyMain, TitleText = T_Freehand };
+        internal readonly FreehandOwnMenu FavEdit = new FreehandOwnMenu { Key = KeyFavEdit, TitleText = T_EditMode, ParentKind = KindShortcuts };
+        internal readonly FreehandOwnMenu FavRemove = new FreehandOwnMenu { Key = KeyFavRemove, TitleText = T_FavRemove, Repeats = true };
+        internal readonly FreehandOwnMenu FavPaths = new FreehandOwnMenu { Key = KeyFavPaths, TitleText = T_FavPaths, Repeats = true };
 
         private FreehandOwnMenu[] _all;
 
@@ -53,7 +60,7 @@ namespace HVR.Freehand.Internal
         // Called from Start, once the translations are there: every menu is registered through the API.
         internal void Build()
         {
-            _all = new[] { Options, Appearance, TextSize, TextSizeDesktop, Snap, Bookmarks, Share, Alyx, ContentLanguage, Debug, Language, Background, MenuBackground, Shadow, Bright, TextColor, ColorTest };
+            _all = new[] { Options, Appearance, TextSize, TextSizeDesktop, Snap, Bookmarks, Share, Alyx, ContentLanguage, Debug, Language, Background, MenuBackground, Shadow, Bright, TextColor, ColorTest, Main, FavEdit, FavRemove, FavPaths };
             Appearance.Parent = Options;
             TextSize.Parent = Appearance;
             TextSizeDesktop.Parent = Appearance;
@@ -70,6 +77,8 @@ namespace HVR.Freehand.Internal
             Bright.Parent = Appearance;
             TextColor.Parent = Appearance;
             ColorTest.Parent = Debug;
+            FavRemove.Parent = FavEdit;
+            FavPaths.Parent = Debug;
 
             Register(Options, FreehandLayout.Settings, SettingRows(OptionList, true));
             Register(Appearance, FreehandLayout.Settings, SettingRows(AppearanceList, false));
@@ -116,6 +125,12 @@ namespace HVR.Freehand.Internal
                 },
             };
             Register(ColorTest, FreehandLayout.Vertical, ColorItems(ColorTest, false));
+            Register(Main, FreehandLayout.CenterAndSides, MainItems());
+            Register(FavEdit, FreehandLayout.Vertical, FavEditItems());
+            FavRemove.Count = h => _menu._bookmarkBar.FavRemoveCount();
+            Register(FavRemove, FreehandLayout.Settings, new[] { FavRemoveItem() });   // (each setting favourite, with its Remove button)
+            FavPaths.Count = h => _menu._bookmarkBar.FavPathsCount();
+            Register(FavPaths, FreehandLayout.Settings, new[] { FavPathsItem() });   // (the path, and its Delete button)
         }
 
         private void Register(FreehandOwnMenu own, FreehandLayout layout, FreehandItemSpec[] items, FreehandPositionHint hint = FreehandPositionHint.Default)
@@ -178,19 +193,19 @@ namespace HVR.Freehand.Internal
         // The menu of ours shown on the page of the hand, null when the page is not one.
         internal FreehandOwnMenu PageMenu(int hand)
         {
-            return _menu._nav.PageKind(hand) == KindOwn ? _menu._propHost._registry.OwnMenu[_menu._nav.PageArg(hand)] : null;
+            return IsOwnKind(_menu._nav.PageKind(hand)) ? _menu._propHost._registry.OwnMenu[_menu._menus.PagePlace(hand)] : null;
         }
 
         // The slider of the page of the hand when it is a slider page of ours, null otherwise.
         internal FreehandOwnSlider SliderOf(int hand)
         {
-            return _menu._nav.PageKind(hand) == KindOwn ? _menu._propHost._registry.OwnMenu[_menu._nav.PageArg(hand)]?.Slider : null;
+            return IsOwnKind(_menu._nav.PageKind(hand)) ? _menu._propHost._registry.OwnMenu[_menu._menus.PagePlace(hand)]?.Slider : null;
         }
 
         // The colour of the page of the hand when it is a colour picker page of ours, null otherwise.
         internal FreehandOwnColor ColorOf(int hand)
         {
-            return _menu._nav.PageKind(hand) == KindOwn ? _menu._propHost._registry.OwnMenu[_menu._nav.PageArg(hand)]?.Color : null;
+            return IsOwnKind(_menu._nav.PageKind(hand)) ? _menu._propHost._registry.OwnMenu[_menu._menus.PagePlace(hand)]?.Color : null;
         }
 
         // Opens the menu from the item in `slot` of the current page (its < Back goes where that item is).
@@ -207,7 +222,12 @@ namespace HVR.Freehand.Internal
         // The pages above it, outermost first (a bookmark opens them under it, so that < Back leads to its parent).
         internal void PushParents(int hand, FreehandOwnMenu own, float anchorX, float anchorY)
         {
-            if (own == null || own.Parent == null) return;
+            if (own == null) return;
+            if (own.Parent == null)
+            {
+                if (own.ParentKind >= 0) _menu._nav.PushPage(hand, own.ParentKind, -1, "", anchorX, anchorY);   // a page made by hand (Edit mode: the Favourites page)
+                return;
+            }
             PushParents(hand, own.Parent, anchorX, anchorY);
             _menu._nav.PushPage(hand, KindOwn, own.Parent.Place, "", anchorX, anchorY);
         }
@@ -309,7 +329,7 @@ namespace HVR.Freehand.Internal
             items[RowFavPaths] = Item("favourite-paths", new FreehandOwnItem
             {
                 Text = T_FavPathsSub,
-                Activate = (h, i) => { _menu._nav.OpenPage(h, KindFavPaths, -1, i); return true; },
+                Opens = FavPaths,
             }, FlagCenter);   // opens a page: centred, no label / value split
             items[RowColorPicker] = Item("color-picker", new FreehandOwnItem
             {
@@ -335,6 +355,87 @@ namespace HVR.Freehand.Internal
                 },
             });
             return items;
+        }
+
+        // ---- the main menu: a "Center and sides" menu: Options on top, Avatar and Favourites on the left, Props on the right, nothing at the bottom ----
+        private FreehandItemSpec[] MainItems()
+        {
+            FreehandItemSpec[] items = new FreehandItemSpec[4];
+            items[SlotAvatar] = Item("avatar", new FreehandOwnItem
+            {
+                Text = T_AvatarSub,
+                Activate = (h, i) =>
+                {
+                    _menu._avatarRows.LoadItems();
+                    _menu._nav.OpenPage(h, KindAvatar, -1, i);
+                    return true;
+                },
+            }, ListLeft);
+            items[SlotOptions] = Item("options", new FreehandOwnItem { Text = T_OptionsSub, Opens = Options }, ListUp);
+            items[SlotProps] = Item("props", new FreehandOwnItem
+            {
+                Text = T_PropsSub,
+                Label = (h, i) => _menu._propHost._registry.OrderCount > 0 ? T(T_PropsSub) : "",   // Props takes its room even when it is not shown
+                Activate = (h, i) =>
+                {
+                    if (_menu._propHost._registry.OrderCount > 0) _menu._nav.OpenPage(h, KindProps, -1, i);
+                    return true;
+                },
+            }, ListRight);
+            items[SlotShortcuts] = Item("favourites", new FreehandOwnItem
+            {
+                Text = T_ShortcutsSub,
+                Activate = (h, i) => { _menu._nav.OpenPage(h, KindShortcuts, -1, i); return true; },
+            }, ListLeft);
+            return items;
+        }
+
+        // ---- Favourites > Edit mode: a description, Change order and groups, Remove favourites ----
+        private FreehandItemSpec[] FavEditItems()
+        {
+            FreehandItemSpec[] items = new FreehandItemSpec[3];
+            items[0] = Item("description", new FreehandOwnItem
+            {
+                Label = (h, i) => S.DescriptionText(S.FavEditDescKey()),   // (the VR or the desktop text: the other players read the sender's in their own language)
+                TextKey = (h, i) => S.FavEditDescKey(),
+            }, FlagNoClick | FlagDesc);
+            items[1] = Item("order", new FreehandOwnItem
+            {
+                Text = T_FavOrderSub,
+                Activate = (h, i) => { _menu._org.OpenFavOrder(h, _menu._layout._offsetX[h * Slots + i], _menu._layout._offsetY[h * Slots + i]); return true; },
+            });
+            items[2] = Item("remove", new FreehandOwnItem { Text = T_FavRemoveSub, Opens = FavRemove });
+            return items;
+        }
+
+        // Favourites > Edit mode > Remove favourites: each setting favourite (its row), with a Remove button; "None" when there is none.
+        private FreehandItemSpec FavRemoveItem()
+        {
+            return Item("favourite", new FreehandOwnItem
+            {
+                Label = (h, i) => _menu._bookmarkBar.FavRemoveLabel(i),
+                Value = (h, i) => _menu._bookmarkBar.FavRemoveValue(),
+                Flags = (h, i) => _menu._bookmarkBar.FavRemoveFlags(),
+                TextKey = (h, i) => _menu._favs._shCount == 0 ? T_None : -1,   // the favourites' titles are sent as they are
+                ValueKey = (h, i) => _menu._favs._shCount > 0 ? T_Remove : -1,
+                Activate = (h, i) => _menu._bookmarkBar.ActivateFavRemove(h, i),
+            });
+        }
+
+        // Debug > Favourite paths: the technical path saved for each bookmark, with a Delete button; "None" when there is none.
+        private FreehandItemSpec FavPathsItem()
+        {
+            return Item("path", new FreehandOwnItem
+            {
+                Label = (h, i) => _menu._bookmarkBar.FavPathsLabel(i),
+                Value = (h, i) => _menu._bookmarkBar.FavPathsValue(),
+                Lang = (h, i) => _menu._bookmarkBar._bookmarks.Count > 0 ? _menu._bookmarkBar.FavPathsLang() : _menu._translations.Lang,
+                ValueLang = (h, i) => _menu._translations.Lang,   // "Delete"
+                Flags = (h, i) => _menu._bookmarkBar.FavPathsFlags(),
+                TextKey = (h, i) => _menu._bookmarkBar._bookmarks.Count == 0 ? T_None : -1,
+                ValueKey = (h, i) => _menu._bookmarkBar._bookmarks.Count > 0 ? T_Delete : -1,
+                Activate = (h, i) => _menu._bookmarkBar.ActivateFavPaths(h, i),
+            });
         }
 
         // ---- Language: the languages of the Basis Framework (its list, English at the top), each name in its own font ----
@@ -385,6 +486,13 @@ namespace HVR.Freehand.Internal
             }
             return items;
         }
+    }
+
+    // The items of the main menu (other code opens them by their place: tests, the bookmarks bar).
+    internal static class FreehandMainItems
+    {
+        internal const int SlotAvatar = 0, SlotOptions = 1, SlotProps = 2, SlotShortcuts = 3;
+        internal const int ListUp = 0, ListLeft = 8, ListRight = 12;   // the list of each item (FlagListMask)
     }
 
     // The rows of the Debug page.

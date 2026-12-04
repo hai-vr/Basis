@@ -12,7 +12,9 @@ namespace HVR.Freehand.Internal
     {
         public string Key = "";                  // its bookmark key; the same text as when the page was not built through the API, so that saved bookmarks still find it
         public int TitleText = -1;               // the translation key (T_*) of its title
-        public FreehandOwnMenu Parent;           // the page it is opened from: a bookmark pushes it first, so that < Back goes there (null = the main page)
+        public FreehandOwnMenu Parent;           // the page it is opened from: a bookmark pushes it first, so that < Back goes there (null = the main page, or ParentKind)
+        public int ParentKind = -1;              // with no Parent: the page made by hand it is opened from (a page kind, FreehandNavigation.Kind*), -1 = the main page
+        public bool Repeats;                     // its one item stands for every row (Count gives the rows): a list that can be longer than a menu's MaxItems items
         public Func<int, int> Count;             // (hand) the items shown now; null = every item of the menu that is not hidden
         public int Place = -1;                   // its registry place, given by the API (FreehandPropRegistry.OwnBase and after)
         public FreehandOwnSlider Slider;         // the page is a slider of a value of ours (item 0: the percentage, item 1: the line and its disc); null = not one
@@ -45,6 +47,7 @@ namespace HVR.Freehand.Internal
         public Func<int, int, string> Value;     // (hand, row) the value of a settings row; null = none
         public Func<int, int, int> Flags;        // (hand, row) the Flag* bits now; null = the item's static flags
         public Func<int, int, int> Lang;         // (hand, row) the language (Lang*) of its label, which picks the font; null = the menu's language
+        public Func<int, int, int> ValueLang;    // (hand, row) the same for its value; null = Lang
         public Func<int, int, int> TextKey;      // (hand, row) the translation key the other players read the label in (-1: the literal text); null = Text
         public Func<int, int, int> ValueKey;     // (hand, row) the same for the value; null = -1
         public Func<int, int, bool> Activate;    // (hand, row) it was clicked; returns true when the menu stays open. null = nothing happens (true)

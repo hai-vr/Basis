@@ -338,9 +338,16 @@ namespace HVR.Freehand.Internal
         }
 
         // The place in the registered list of the item shown at place i of the menu of the hand: items that are not for the way this hand is used, and hidden items, are skipped (no gap).
+        // The registry place of the menu shown on the page of the hand: the page argument of a prop's page or of one of ours; the main menu (the root of the page stack, KindMain) is ours too.
+        internal int PagePlace(int hand)
+        {
+            return _menu._nav.PageKind(hand) == FreehandNavigation.KindMain ? _menu._own.Main.Place : _menu._nav.PageArg(hand);
+        }
+
         internal int RealItem(int hand, int i)
         {
-            int propIndex = _menu._nav.PageArg(hand);
+            int propIndex = PagePlace(hand);
+            if (R.OwnMenu[propIndex] != null && R.OwnMenu[propIndex].Repeats) return 0;   // (one item for every row)
             int mode = HandModeFlag(hand);
             int seen = 0;
             for (int j = 0; j < R.Count[propIndex]; j++)
@@ -356,7 +363,7 @@ namespace HVR.Freehand.Internal
 
         internal int ShownItems(int hand)
         {
-            int propIndex = _menu._nav.PageArg(hand);
+            int propIndex = PagePlace(hand);
             FreehandOwnMenu own = R.OwnMenu[propIndex];
             if (own != null && own.Count != null) return own.Count(hand);
             int mode = HandModeFlag(hand);
@@ -373,8 +380,8 @@ namespace HVR.Freehand.Internal
         // Our own item shown at place i of the page of the hand, null when the page is not one of our own menus (or has no such item).
         internal FreehandOwnItem OwnItemAt(int hand, int i)
         {
-            if (_menu._nav.PageKind(hand) != FreehandNavigation.KindOwn || i < 0 || i >= MaxItems || i >= _menu._router.ItemCount(hand)) return null;
-            return R.OwnItem[_menu._nav.PageArg(hand) * MaxItems + RealItem(hand, i)];
+            if (!FreehandNavigation.IsOwnKind(_menu._nav.PageKind(hand)) || i < 0 || i >= _menu._router.ItemCount(hand)) return null;
+            return R.OwnItem[PagePlace(hand) * MaxItems + RealItem(hand, i)];
         }
 
         internal static string Clean(string s, int max)

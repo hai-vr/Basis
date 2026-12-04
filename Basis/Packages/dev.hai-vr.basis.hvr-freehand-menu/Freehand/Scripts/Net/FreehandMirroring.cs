@@ -309,11 +309,7 @@ namespace HVR.Freehand.Internal
             }
             if (slot == SlotTitle) return kind == KindMain ? T_FreehandMenu : _menu._bookmarkBar.KeyTextKey(_menu._bookmarkBar.PageKey(hand));
             if (slot >= _menu._router.ItemCount(hand)) return -1;
-            if (kind == KindOwn) return _menu._menus.OwnItemAt(hand, slot)?.TextKeyAt(hand, slot) ?? -1;   // our own menus: each item says (Menus/FreehandOwnMenu.cs)
-            if (kind == KindFavPaths) return _menu._bookmarkBar._bookmarks.Count == 0 ? T_None : -1;
-            if (kind == KindFavEdit) return slot == 0 ? _menu._settings.FavEditDescKey() : (slot == 1 ? T_FavOrderSub : T_FavRemoveSub);   // (the description: the sender's VR / desktop text, read in the viewer's language)
-            if (kind == KindFavRemove) return _menu._favs._shCount == 0 ? T_None : -1;   // the favourites' titles are sent as they are
-            if (kind == KindMain) return slot == 0 ? T_AvatarSub : (slot == 1 ? T_OptionsSub : (slot == 2 ? T_PropsSub : (slot == 3 ? T_ShortcutsSub : -1)));
+            if (IsOwnKind(kind)) return _menu._menus.OwnItemAt(hand, slot)?.TextKeyAt(hand, slot) ?? -1;   // our own menus: each item says (Menus/FreehandOwnMenu.cs)
             if ((kind == KindAvatar || kind == KindGroup || kind == KindFolder || kind == KindShortcuts) && _menu._avatarRows._avItem[hand * MaxRows + slot] == null && _menu._org._avRowKind[hand * MaxRows + slot] == RowEdit) return T_EditMode;
             if (kind == KindShortcuts && _menu._avatarRows._avItem[hand * MaxRows + slot] == null && _menu._org._avRowKind[hand * MaxRows + slot] == RowEditSub) return T_EditModeSub;
             if ((kind == KindAvatar || kind == KindGroup || kind == KindFolder || kind == KindShortcuts) && _menu._avatarRows._avItem[hand * MaxRows + slot] == null && _menu._org._avRowKind[hand * MaxRows + slot] == RowReset) return T_ResetValues;
@@ -323,11 +319,9 @@ namespace HVR.Freehand.Internal
 
         internal int ValueKey(int hand, int slot)
         {
-            if (_menu._nav.PageKind(hand) == KindFavPaths) return _menu._bookmarkBar._bookmarks.Count > 0 ? T_Delete : -1;
-            if (_menu._nav.PageKind(hand) == KindFavRemove) return _menu._favs._shCount > 0 ? T_Remove : -1;
             if (_menu._org.OrgTopPage(hand) && slot < _menu._avatarRows._avCount[hand] && _menu._org._avRowKind[hand * MaxRows + slot] == RowReset) return _menu._settings._resetHand == hand ? T_AreYouSure : -1;
             if (_menu._org.OrgTopPage(hand)) return slot < _menu._avatarRows._avCount[hand] && _menu._org._avRowKind[hand * MaxRows + slot] == RowEdit ? (_menu._org._avEdit == 1 ? T_On : T_Off) : -1;
-            if (_menu._nav.PageKind(hand) == KindOwn) return _menu._menus.OwnItemAt(hand, slot)?.ValueKeyAt(hand, slot) ?? -1;
+            if (IsOwnKind(_menu._nav.PageKind(hand))) return _menu._menus.OwnItemAt(hand, slot)?.ValueKeyAt(hand, slot) ?? -1;
             return -1;
         }
 

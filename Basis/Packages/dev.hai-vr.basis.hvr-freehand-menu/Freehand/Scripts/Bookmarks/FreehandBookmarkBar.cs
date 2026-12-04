@@ -222,10 +222,7 @@ namespace HVR.Freehand.Internal
             if (key == KeyProps) return T_Props;
             if (key == KeyShortcuts) return T_Shortcuts;
             if (key == KeyAvatars) return T_Avatar;
-            if (key == KeyFavPaths) return T_FavPaths;
-            if (key == KeyFavEdit) return T_EditMode;
             if (key == KeyFavOrder) return T_FavOrder;
-            if (key == KeyFavRemove) return T_FavRemove;
             return -1;
         }
 
@@ -382,10 +379,7 @@ namespace HVR.Freehand.Internal
             PushAncestors(hand, key, anchorX, anchorY);   // so that < Back leads to the parent of the page, not to the main menu
             if (key == KeyProps) _menu._nav.OpenPageAt(hand, KindProps, -1, anchorX, anchorY);
             else if (key == KeyShortcuts) _menu._nav.OpenPageAt(hand, KindShortcuts, -1, anchorX, anchorY);
-            else if (key == KeyFavPaths) _menu._nav.OpenPageAt(hand, KindFavPaths, -1, anchorX, anchorY);
-            else if (key == KeyFavEdit) _menu._nav.OpenPageAt(hand, KindFavEdit, -1, anchorX, anchorY);
             else if (key == KeyFavOrder) _menu._org.OpenFavOrder(hand, anchorX, anchorY);
-            else if (key == KeyFavRemove) _menu._nav.OpenPageAt(hand, KindFavRemove, -1, anchorX, anchorY);
             else if (key == KeyAvatars)
             {
                 _menu._avatarRows.LoadItems();
@@ -420,16 +414,7 @@ namespace HVR.Freehand.Internal
         // so that < Back on the page opened from the bookmarks bar goes to its parent like when it was opened by hand.
         internal void PushAncestors(int hand, string key, float anchorX, float anchorY)
         {
-            if (key == KeyFavEdit) _menu._nav.PushPage(hand, KindShortcuts, -1, "", anchorX, anchorY);
-            else if (key == KeyFavOrder || key == KeyFavRemove)
-            {
-                _menu._nav.PushPage(hand, KindShortcuts, -1, "", anchorX, anchorY);
-                _menu._nav.PushPage(hand, KindFavEdit, -1, "", anchorX, anchorY);
-            }
-            else if (key == KeyFavPaths)
-            {
-                _menu._own.PushParents(hand, _menu._own.Language, anchorX, anchorY);   // (Options, Debug)
-            }
+            if (key == KeyFavOrder) _menu._own.PushParents(hand, _menu._own.FavRemove, anchorX, anchorY);   // the Favourites page, Edit mode (the parents of Remove favourites too)
             else if (IsFavItemKey(key)) _menu._nav.PushPage(hand, KindShortcuts, -1, "", anchorX, anchorY);   // its parent is the Favourites page
             else if (IsAvatarKey(key))
             {

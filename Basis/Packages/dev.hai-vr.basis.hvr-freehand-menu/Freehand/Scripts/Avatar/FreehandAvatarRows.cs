@@ -149,7 +149,7 @@ namespace HVR.Freehand.Internal
             }
             else
             {
-                if (coll == CollFavourites && _menu._org._avEdit == 0) SetRow(hand, 0, RowEditSub, _menu._translations.T(T_EditModeSub), "", null, -1, "", -1);   // Favourites: "Edit mode >" opens its page (KindFavEdit)
+                if (coll == CollFavourites && _menu._org._avEdit == 0) SetRow(hand, 0, RowEditSub, _menu._translations.T(T_EditModeSub), "", null, -1, "", -1);   // Favourites: "Edit mode >" opens its page (FreehandOwnMenus.FavEdit)
                 else if (editRow) SetRow(hand, 0, RowEdit, _menu._translations.T(T_EditMode), _menu._translations.T(_menu._org._avEdit == 1 ? T_On : T_Off), null, -1, "", -1);
                 lines = editRow ? 1 : 0;
                 for (int t = 0; t < _menu._org._topCount[coll] && lines < cap; t++)
@@ -298,7 +298,7 @@ namespace HVR.Freehand.Internal
             int rowKind = _menu._org._avRowKind[rowIndex];
             if (rowKind == RowEditSub)
             {
-                _menu._nav.OpenPage(hand, KindFavEdit, -1, slot);
+                _menu._own.Open(hand, _menu._own.FavEdit, slot);   // (Menus/FreehandOwnMenus.cs)
                 return true;
             }
             if (rowKind == RowEdit && _menu._org.FavOrderPage(hand))

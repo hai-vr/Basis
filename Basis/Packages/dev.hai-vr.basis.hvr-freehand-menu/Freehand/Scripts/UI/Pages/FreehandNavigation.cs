@@ -22,16 +22,13 @@ namespace HVR.Freehand.Internal
 
         // ---- Page kinds ----
         internal const int MaxDepth = 8;                    // page stack: 0 main, 1 the props, 2 a prop, 3-7 nested sub-menus of the prop
-        internal const int KindMain = 0;
+        internal const int KindMain = 0;                    // the main menu, the root of the page stack (drawn from FreehandOwnMenus.Main, a menu of ours)
         internal const int KindProps = 1;                   // the list of the registered props
         internal const int KindProp = 2;                    // a prop's sub-menu (page argument: its registry slot)
         internal const int KindAvatar = 5;                  // "Avatar": the Vixxy menu items of the local avatar
         internal const int KindChoice = 6;                  // the values of one Avatar item that has three or more (page argument: its row)
         internal const int KindSlider = 8;                  // a slider of Avatar: < Back, the percentage, and a horizontal line with a disc (page argument: its row)
-        internal const int KindFavPaths = 11;               // "Favourite paths": the technical path saved for each favourite, one per line
         internal const int KindShortcuts = 13;              // "Favourites": the ON / OFF setting favourites of Basis
-        internal const int KindFavEdit = 23;                // Favourites > Edit mode: a description, Change order and groups (the Favourites page in edit mode), Remove favourites
-        internal const int KindFavRemove = 24;              // Favourites > Edit mode > Remove favourites: each setting favourite, with a Remove button
         internal const int KindPropSlider = 29;             // the slider of a prop's item (page argument: the registry place of its menu; page key: FreehandBookmarkBar.PropSliderKey)
         internal const int KindFolder = 30;                 // a folder of the avatar: a menu item with no control (page argument: its index in _avAll; page key: its identifier)
         internal const int KindGroup = 12;                  // a group of the Avatar page: its items (page argument: the group's place, checked against its identifier in _pageArgSeq)
@@ -51,6 +48,12 @@ namespace HVR.Freehand.Internal
 
         // ---- The page stack (per hand) ----
         internal int[] _kind;                       // hand * MaxDepth + depth: page kind
+        // The pages that show one of our own menus (Menus/FreehandOwnMenus.cs): KindOwn, and the main menu, which is the root of the page stack (its menu: FreehandOwnMenus.Main).
+        internal static bool IsOwnKind(int kind)
+        {
+            return kind == KindOwn || kind == KindMain;
+        }
+
         // The slider pages made by hand (of an Avatar item or a setting favourite, of a prop's item); IsSliderPage also counts the slider pages of ours (Appearance).
         internal static bool IsSliderKind(int kind)
         {
