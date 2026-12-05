@@ -42,7 +42,7 @@ namespace HVR.Freehand.Internal
         internal const int OptHoldClick = 18;    // Alyx-style weapon switch (hold-and-release; the thumbstick, R on desktop): a sub-menu (Menus/FreehandOwnMenus.cs), OFF / ON
         internal const int AppearanceRows = 11;   // the rows of the Appearance page (AppearanceList)
         internal static readonly int[] OptionList = System.Array.FindAll(
-            new[] { OptLock, OptAppearance, OptSnap, OptStick, OptHoldClick, OptShare, OptSeeOthers, OptSound, OptDebug, OptContentLanguage },
+            new[] { OptLock, OptAppearance, OptSnap, OptStick, OptHoldClick, OptShare, OptSeeOthers, OptSound, OptContentLanguage, OptDebug },
             row => row != OptHoldClick || FreehandMenuSettings.HoldClickOffered);
         internal static readonly int OptionRows = OptionList.Length;   // the rows of the Options page, see also AppearanceRows
         internal static readonly int[] AppearanceList = { OptTextSize, OptTextSizeDesktop, OptTextColor, OptBright, OptShadow, OptBackground, OptMenuBackground, OptCenter, OptOrder, OptRootTitle, OptCloseBtn };

@@ -26,8 +26,8 @@ MenuTexts/MenuText261/TMP SubMesh [MenuShadowLocal0 + MenuFontDynIcons Atlas] | 
 MenuTexts/MenuText262 | p 0.1684 -0.3220 0.3732 | r 37.3 23.1 1.4 | s 0.2000 0.2000 0.7500 | c 0.793 0.793 0.793 1.000 | "50% <voffset=-0.14em></voffset>"
 MenuTexts/MenuText262/TMP SubMesh [MenuShadowLocal0 + MenuFontDynIcons Atlas] | p 0.1684 -0.3220 0.3732 | r 37.3 23.1 1.4 | s 0.2000 0.2000 0.7500
 MenuTexts/MenuText263 | p 0.1644 -0.3365 0.3626 | r 38.7 23.2 1.5 | s 0.2000 0.2000 0.7500 | c 0.793 0.793 0.793 1.000 | "ON"
+MenuTexts/MenuText263/TMP SubMesh [MenuShadowLocal0 + MenuFontDynIcons Atlas] | p 0.1644 -0.3365 0.3626 | r 38.7 23.2 1.5 | s 0.2000 0.2000 0.7500
 MenuTexts/MenuText264 | p 0.1603 -0.3507 0.3517 | r 40.1 23.2 1.5 | s 0.2000 0.2000 0.7500 | c 0.793 0.793 0.793 1.000 | "Same for both hands"
-MenuTexts/MenuText264/TMP SubMesh [MenuShadowLocal0 + MenuFontDynIcons Atlas] | p 0.1603 -0.3507 0.3517 | r 40.1 23.2 1.5 | s 0.2000 0.2000 0.7500
 MenuTexts/MenuText265 | p 0.1561 -0.3646 0.3404 | r 41.5 23.3 1.5 | s 0.2000 0.2000 0.7500 | c 0.793 0.793 0.793 1.000 | "ON"
 MenuTexts/MenuText266 | p 0.1517 -0.3783 0.3288 | r 42.9 23.4 1.6 | s 0.2000 0.2000 0.7500 | c 0.793 0.793 0.793 1.000 | "ON"
 MenuTexts/MenuText320 | p 0.1410 -0.2298 0.4478 | r 28.9 18.4 358.7 | s 0.2000 0.2000 0.7500 | c 0.793 0.793 0.793 1.000 | "Text size (VR)"
