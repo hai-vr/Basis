@@ -283,10 +283,6 @@
       "value": "文字顏色（彩度）"
     },
     {
-      "key": "freehand.share.avatar_menu_visible",
-      "value": "虛擬形象選單對其他人可見"
-    },
-    {
       "key": "freehand.share.description",
       "value": "此設定控制其他使用者是否能在你使用 Freehand 選單時看到它。"
     },
@@ -301,10 +297,6 @@
     {
       "key": "freehand.share.show_menu_to_others",
       "value": "向其他使用者顯示選單"
-    },
-    {
-      "key": "freehand.share.visible_to_others",
-      "value": "對其他人可見"
     },
     {
       "key": "freehand.share.yes",

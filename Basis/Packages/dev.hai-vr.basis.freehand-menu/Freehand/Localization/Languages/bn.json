@@ -283,10 +283,6 @@
       "value": "লেখার রঙ (ক্রোমা)"
     },
     {
-      "key": "freehand.share.avatar_menu_visible",
-      "value": "অ্যাভাটার মেনু অন্যদের কাছে দৃশ্যমান"
-    },
-    {
       "key": "freehand.share.description",
       "value": "আপনি যখন আপনার ফ্রিহ্যান্ড মেনু ব্যবহার করছেন, তখন অন্য ব্যবহারকারীরা তা দেখতে পারবেন কি না, এই সেটিং তা নিয়ন্ত্রণ করে।"
     },
@@ -301,10 +297,6 @@
     {
       "key": "freehand.share.show_menu_to_others",
       "value": "অন্য ব্যবহারকারীদের কাছে মেনু দেখান"
-    },
-    {
-      "key": "freehand.share.visible_to_others",
-      "value": "অন্যদের কাছে দৃশ্যমান"
     },
     {
       "key": "freehand.share.yes",

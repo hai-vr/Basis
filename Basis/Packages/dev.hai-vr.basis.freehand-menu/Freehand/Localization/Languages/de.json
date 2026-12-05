@@ -283,10 +283,6 @@
       "value": "Textfarbe (Chroma)"
     },
     {
-      "key": "freehand.share.avatar_menu_visible",
-      "value": "Avatar-Menü für andere sichtbar"
-    },
-    {
       "key": "freehand.share.description",
       "value": "Diese Einstellung legt fest, ob andere Nutzer dein Freehand-Menü sehen können, während du es benutzt."
     },
@@ -301,10 +297,6 @@
     {
       "key": "freehand.share.show_menu_to_others",
       "value": "Menü anderen Nutzern anzeigen"
-    },
-    {
-      "key": "freehand.share.visible_to_others",
-      "value": "Für andere sichtbar"
     },
     {
       "key": "freehand.share.yes",

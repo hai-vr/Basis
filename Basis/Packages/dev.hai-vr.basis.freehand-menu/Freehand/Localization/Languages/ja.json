@@ -283,10 +283,6 @@
       "value": "テキストの色（彩度）"
     },
     {
-      "key": "freehand.share.avatar_menu_visible",
-      "value": "アバターメニューを他の人に表示"
-    },
-    {
       "key": "freehand.share.description",
       "value": "この設定は、あなたがFreehand メニューを使用しているときに、他のユーザーがそのメニューを見られるかどうかを決めます。"
     },
@@ -301,10 +297,6 @@
     {
       "key": "freehand.share.show_menu_to_others",
       "value": "他のユーザーにメニューを表示"
-    },
-    {
-      "key": "freehand.share.visible_to_others",
-      "value": "他の人に表示"
     },
     {
       "key": "freehand.share.yes",

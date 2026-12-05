@@ -107,7 +107,6 @@ namespace HVR.Freehand.Internal
         internal const int T_SnapEvery10 = 18;
         internal const int T_SnapEvery1 = 19;
         internal const int T_SnapEvery5 = 20;
-        internal const int T_Visible = 21;
         internal const int T_Debug = 22;
         internal const int T_FavPaths = 23;
         internal const int T_Delete = 24;
@@ -123,7 +122,6 @@ namespace HVR.Freehand.Internal
         internal const int T_Group = 33;
         internal const int T_Shortcuts = 34;
         internal const int T_ShortcutsSub = 35;
-        internal const int T_AvatarVisible = 36;
         internal const int T_BmEditable = 37;
         internal const int T_BmShown = 38;
         internal const int T_BmHidden = 39;
@@ -229,11 +227,9 @@ namespace HVR.Freehand.Internal
             (T_FavPaths, "freehand.options.bookmark_paths"),
             (T_Freehand, "freehand.home"),
             (T_Delete, "freehand.common.delete"),
-            (T_Visible, "freehand.share.visible_to_others"),
             (T_SnapEvery5, "freehand.snap.every_5"),
             (T_EditMode, "freehand.favourites.edit_mode"),
             (T_Group, "freehand.avatar.group"),
-            (T_AvatarVisible, "freehand.share.avatar_menu_visible"),
             (T_Shortcuts, "freehand.favourites.title"),
             (T_FavEditDescVr, "freehand.favourites.edit_description_vr"),
             (T_FavEditDescDesk, "freehand.favourites.edit_description_desktop"),

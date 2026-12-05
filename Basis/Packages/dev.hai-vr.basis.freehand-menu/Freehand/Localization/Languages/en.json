@@ -283,10 +283,6 @@
       "value": "Text colour (chroma)"
     },
     {
-      "key": "freehand.share.avatar_menu_visible",
-      "value": "Avatar menu visible to others"
-    },
-    {
       "key": "freehand.share.description",
       "value": "This setting controls whether or not other users can see your Freehand menu when you are using it."
     },
@@ -301,10 +297,6 @@
     {
       "key": "freehand.share.show_menu_to_others",
       "value": "Show menu to other users"
-    },
-    {
-      "key": "freehand.share.visible_to_others",
-      "value": "Visible to others"
     },
     {
       "key": "freehand.share.yes",

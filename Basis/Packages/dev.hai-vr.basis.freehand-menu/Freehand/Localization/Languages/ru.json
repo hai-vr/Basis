@@ -283,10 +283,6 @@
       "value": "Цвет текста (цветность)"
     },
     {
-      "key": "freehand.share.avatar_menu_visible",
-      "value": "Меню аватара видно другим"
-    },
-    {
       "key": "freehand.share.description",
       "value": "Этот параметр определяет, могут ли другие пользователи видеть ваше меню Freehand, когда вы им пользуетесь."
     },
@@ -301,10 +297,6 @@
     {
       "key": "freehand.share.show_menu_to_others",
       "value": "Показывать меню другим пользователям"
-    },
-    {
-      "key": "freehand.share.visible_to_others",
-      "value": "Видно другим"
     },
     {
       "key": "freehand.share.yes",

@@ -283,10 +283,6 @@
       "value": "لون النص (الكروما)"
     },
     {
-      "key": "freehand.share.avatar_menu_visible",
-      "value": "قائمة الأفاتار ظاهرة للآخرين"
-    },
-    {
       "key": "freehand.share.description",
       "value": "يتحكم هذا الإعداد في ما إذا كان بإمكان المستخدمين الآخرين رؤية قائمة Freehand الخاصة بك أثناء استخدامك لها."
     },
@@ -301,10 +297,6 @@
     {
       "key": "freehand.share.show_menu_to_others",
       "value": "إظهار القائمة للمستخدمين الآخرين"
-    },
-    {
-      "key": "freehand.share.visible_to_others",
-      "value": "ظاهر للآخرين"
     },
     {
       "key": "freehand.share.yes",

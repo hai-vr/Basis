@@ -283,10 +283,6 @@
       "value": "متن کا رنگ (کروما)"
     },
     {
-      "key": "freehand.share.avatar_menu_visible",
-      "value": "اوتار مینو دوسروں کو نظر آتا ہے"
-    },
-    {
       "key": "freehand.share.description",
       "value": "یہ سیٹنگ طے کرتی ہے کہ جب آپ اپنا فری ہینڈ مینو استعمال کر رہے ہوں تو دوسرے صارفین اسے دیکھ سکتے ہیں یا نہیں۔"
     },
@@ -301,10 +297,6 @@
     {
       "key": "freehand.share.show_menu_to_others",
       "value": "دوسرے صارفین کو مینو دکھائیں"
-    },
-    {
-      "key": "freehand.share.visible_to_others",
-      "value": "دوسروں کو نظر آتا ہے"
     },
     {
       "key": "freehand.share.yes",

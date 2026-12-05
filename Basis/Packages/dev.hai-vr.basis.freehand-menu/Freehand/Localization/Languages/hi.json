@@ -283,10 +283,6 @@
       "value": "टेक्स्ट का रंग (क्रोमा)"
     },
     {
-      "key": "freehand.share.avatar_menu_visible",
-      "value": "अवतार मेनू दूसरों को दिखाई देता है"
-    },
-    {
       "key": "freehand.share.description",
       "value": "यह सेटिंग तय करती है कि जब आप अपना फ़्रीहैंड मेनू इस्तेमाल कर रहे हों तो अन्य उपयोगकर्ता उसे देख सकते हैं या नहीं।"
     },
@@ -301,10 +297,6 @@
     {
       "key": "freehand.share.show_menu_to_others",
       "value": "अन्य उपयोगकर्ताओं को मेनू दिखाएँ"
-    },
-    {
-      "key": "freehand.share.visible_to_others",
-      "value": "दूसरों को दिखाई देता है"
     },
     {
       "key": "freehand.share.yes",

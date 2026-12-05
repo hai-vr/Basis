@@ -283,10 +283,6 @@
       "value": "Tekstkleur (chroma)"
     },
     {
-      "key": "freehand.share.avatar_menu_visible",
-      "value": "Avatarmenu zichtbaar voor anderen"
-    },
-    {
       "key": "freehand.share.description",
       "value": "Deze instelling bepaalt of andere gebruikers je Freehand-menu kunnen zien terwijl je het gebruikt."
     },
@@ -301,10 +297,6 @@
     {
       "key": "freehand.share.show_menu_to_others",
       "value": "Menu tonen aan andere gebruikers"
-    },
-    {
-      "key": "freehand.share.visible_to_others",
-      "value": "Zichtbaar voor anderen"
     },
     {
       "key": "freehand.share.yes",
