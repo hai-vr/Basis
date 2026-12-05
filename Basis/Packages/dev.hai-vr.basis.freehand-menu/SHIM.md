@@ -339,5 +339,3 @@ void SetFallbackLanguage(string lang) // default "en"
 ## Limits
 
 16 items per menu, 256 characters per text, 32 sub-menus per root, 5 levels. Main thread only.
-
-> **Status:** the menu implements this API and the package's PlayMode tests pass. The current version has not been tried in VR, on desktop or in a player build yet.
