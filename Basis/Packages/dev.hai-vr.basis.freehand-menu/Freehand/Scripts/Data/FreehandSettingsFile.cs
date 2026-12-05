@@ -1,8 +1,12 @@
 // Save file: loading and saving the preferences (Options), the bookmarks and the arrangement of the Avatar page, with FreehandSave (client-local files under
 // persistentDataPath/HVR.Freehand). A save that fails is retried and the log says so.
 //
-// The settings text (store "freehandmenu", key "options-v1") is described in FreehandMenuSettings.cs, which reads and writes it.
-// The arrangement of the Avatar page (edit mode: order and groups) is a second text under the key "avatar-arrange-v1", written right after each edit (see the end of this file).
+// The settings text (store "freehandmenu", key "options-v2") is described in FreehandMenuSettings.cs, which reads and writes it.
+// The arrangement of the Avatar page (edit mode: order and groups) is a second text under the key "avatar-arrange-v2", written right after each edit (see the end of this file).
+//
+// The keys are "-v2" since the Release (2026-12-05): many defaults changed since the Beta, whose builds wrote "-v1". A player with no "-v2" text yet starts with the defaults of the
+// Release, keeping only their bookmarks (read from "options-v1") and their arrangement (copied from "avatar-arrange-v1"); the "-v1" texts are never changed or deleted, so a Beta build
+// still finds its own. The ways to open the menu (FreehandOpenSettings, "open-v2") start from their defaults too.
 // The menu holds it as _settingsFile.
 
 using System;
@@ -24,7 +28,8 @@ namespace HVR.Freehand.Internal
 
 
         internal const string SettingsStore = "freehandmenu";
-        internal const string SettingsKey = "options-v1";
+        internal const string SettingsKey = "options-v2";
+        internal const string BetaSettingsKey = "options-v1";   // (only its bookmarks are read, once: see the top of this file)
         internal byte _loadDone;
         internal int _loadTries;
         internal float _loadNextAt;
@@ -65,12 +70,38 @@ namespace HVR.Freehand.Internal
             catch (Exception e) { BasisDebug.Log("[FreehandMenu] Load failed: " + e.Message, BasisDebug.LogTag.Core); }
             if (data == null || data.Length < 3)
             {
+                byte[] beta = null;
+                try { beta = FreehandSave.Load(SettingsStore, BetaSettingsKey); }
+                catch (Exception e) { BasisDebug.Log("[FreehandMenu] Load of the Beta settings failed: " + e.Message, BasisDebug.LogTag.Core); }
+                if (beta != null && beta.Length >= 3)
+                {
+                    KeepBetaBookmarks(TextOf(beta));
+                    return;
+                }
                 if (_loadTries < 6) _loadNextAt = Time.time + 4f;   // refused for now, or nothing saved yet
                 return;
             }
+            ApplySettings(TextOf(data));
+        }
+
+        private static string TextOf(byte[] data)
+        {
             char[] chars = new char[data.Length];
             for (int i = 0; i < data.Length; i++) chars[i] = (char)data[i];
-            ApplySettings(new string(chars));
+            return new string(chars);
+        }
+
+        // The first start of a Release build after a Beta one: the options keep the Release defaults, the bookmarks of the Beta text are kept, and the result is saved as "options-v2".
+        internal void KeepBetaBookmarks(string betaText)
+        {
+            if (_loadDone == 1) return;   // an option changed this session wins
+            _loadDone = 1;
+            int favAt;
+            new FreehandMenuSettings().Decode(betaText, out favAt);   // (only to find where its bookmarks start; its option values are not used)
+            ApplyBookmarks(betaText, favAt);
+            for (int hand = 0; hand < 2; hand++) if (_menu._hands[hand].Open == 1) _menu._layout.Layout(hand);
+            BasisDebug.Log("[FreehandMenu] Release settings: the Beta options are not used; " + _menu._bookmarkBar._bookmarks.Count + " bookmark(s) kept", BasisDebug.LogTag.Core);
+            SaveSettings();
         }
 
         // Applies a settings text (see the top of this file).
@@ -82,25 +113,29 @@ namespace HVR.Freehand.Internal
             int lang = _menu._settings._options.Decode(text, out favAt);
             // (the language in the file is not applied: the framework's language is the language of the menu)
             _menu._settings.ApplyTextColor();
-            if (favAt >= 0)
-            {
-                _menu._bookmarkBar._bookmarks.Clear();
-                int start = favAt + 1;
-                for (int i = start; i <= text.Length; i++)
-                {
-                    if (i < text.Length && text[i] != '|') continue;
-                    if (i > start && _menu._bookmarkBar._bookmarks.Count < MaxFavs)
-                    {
-                        string fk = MigrateKey(FreehandMenuSettings.HexDecode(text, start, i));
-                        if (fk.Length > 0 && _menu._bookmarkBar.FavIndex(fk) < 0) _menu._bookmarkBar._bookmarks.Add(fk);
-                    }
-                    start = i + 1;
-                }
-                _menu._hands[0].FavMask = -1;
-                _menu._hands[1].FavMask = -1;
-            }
+            ApplyBookmarks(text, favAt);
             _menu._settings.ApplySize();
             for (int hand = 0; hand < 2; hand++) if (_menu._hands[hand].Open == 1) _menu._layout.Layout(hand);
+        }
+
+        // The bookmarks of a settings text: "|" + the hex of each key, from favAt (-1: none).
+        private void ApplyBookmarks(string text, int favAt)
+        {
+            if (favAt < 0) return;
+            _menu._bookmarkBar._bookmarks.Clear();
+            int start = favAt + 1;
+            for (int i = start; i <= text.Length; i++)
+            {
+                if (i < text.Length && text[i] != '|') continue;
+                if (i > start && _menu._bookmarkBar._bookmarks.Count < MaxFavs)
+                {
+                    string fk = MigrateKey(FreehandMenuSettings.HexDecode(text, start, i));
+                    if (fk.Length > 0 && _menu._bookmarkBar.FavIndex(fk) < 0) _menu._bookmarkBar._bookmarks.Add(fk);
+                }
+                start = i + 1;
+            }
+            _menu._hands[0].FavMask = -1;
+            _menu._hands[1].FavMask = -1;
         }
 
         internal void SaveSettings()
@@ -157,7 +192,8 @@ namespace HVR.Freehand.Internal
         // The text (one byte per character): "2:", the identifier the next group will get and ":", then the top-level entries joined by ";". An item is the hex of its identifier (4 digits per
         // character). A group is "G", its identifier, ".", its number, ".", 1 / 0 for open / closed (edit mode), ".", the hex of its own name (empty until groups can be renamed), then "," and
         // the hex of each member's identifier joined by ",". Version 1 (before groups had identifiers): "1:" then entries whose group is "G", its place (0-7) and 1 / 0.
-        internal const string ArrangeKey = "avatar-arrange-v1";
+        internal const string ArrangeKey = "avatar-arrange-v2";
+        internal const string BetaArrangeKey = "avatar-arrange-v1";   // (copied once when there is no "-v2" text: see the top of this file)
         internal byte _arrLoadDone;
         internal int _arrLoadTries;
         internal float _arrLoadNextAt;
@@ -234,12 +270,19 @@ namespace HVR.Freehand.Internal
             catch (Exception e) { BasisDebug.Log("[FreehandMenu] Arrangement load failed: " + e.Message, BasisDebug.LogTag.Core); }
             if (data == null || data.Length < 2)
             {
+                byte[] beta = null;
+                try { beta = FreehandSave.Load(SettingsStore, BetaArrangeKey); }
+                catch (Exception e) { BasisDebug.Log("[FreehandMenu] Load of the Beta arrangement failed: " + e.Message, BasisDebug.LogTag.Core); }
+                if (beta != null && beta.Length >= 2 && _arrLoadDone == 0)
+                {
+                    ApplyArrangement(TextOf(beta));   // the player's own order and groups: kept as they are
+                    if (_arrLoadDone == 1) SaveArrangement();   // (as "-v2")
+                    return;
+                }
                 if (_arrLoadTries < 6) _arrLoadNextAt = Time.time + 4f;   // refused for now, or nothing saved yet
                 return;
             }
-            char[] chars = new char[data.Length];
-            for (int i = 0; i < data.Length; i++) chars[i] = (char)data[i];
-            ApplyArrangement(new string(chars));
+            ApplyArrangement(TextOf(data));
         }
 
         internal void ApplyArrangement(string text)

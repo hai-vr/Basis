@@ -697,6 +697,42 @@ namespace HVR.Freehand.Tests
             Assert.IsNotNull(BarItem("Options"), "the bookmark is loaded again after a restart" + Shown());
         }
 
+        // A player coming from a Beta build (texts saved under the "-v1" keys): the options and the ways to open the menu start from the Release defaults, the bookmarks are kept,
+        // the "-v1" texts stay as they were and the "-v2" ones are written.
+        [UnityTest]
+        public IEnumerator Vr_BetaSettings_ResetToReleaseDefaults_BookmarksKept()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            string root = System.IO.Path.Combine(Application.temporaryCachePath, "freehand-tests", System.Guid.NewGuid().ToString("N"));
+            FreehandSave.RootOverride = root;
+            FreehandMenuSettings betaOptions = new FreehandMenuSettings();
+            betaOptions.Sound = 0;   // (the Release default is ON)
+            byte[] beta = Bytes(betaOptions.Encode(0) + "|" + FreehandMenuSettings.HexEncode(FreehandBookmarkBar.KeyOptions));
+            Assert.IsTrue(FreehandSave.Save(FreehandSettingsFile.SettingsStore, FreehandSettingsFile.BetaSettingsKey, beta));
+            byte[] betaOpen = Bytes("0000");   // every way to open the menu OFF
+            Assert.IsTrue(FreehandSave.Save(FreehandSettingsFile.SettingsStore, "open-v1", betaOpen));
+            yield return MenuHarness.Create(false, m => _m = m, root);
+            yield return _m.Open(R);
+            Assert.IsNotNull(BarItem("Options"), "the Beta bookmark is kept" + Shown());
+            yield return _m.ClickLabel("Options");
+            Assert.AreEqual("ON", RowValue("Menu sound"), "the Beta option is not used: the Release default");
+            Assert.IsTrue(_m.Menu._settings._open.RightStick, "open-v1 is not read: the right thumbstick opens the menu (default)");
+            Assert.IsTrue(_m.Menu._settings._open.HoldMainMenu, "open-v1 is not read: holding the main menu button opens the menu (default)");
+            Assert.AreEqual(beta, FreehandSave.Load(FreehandSettingsFile.SettingsStore, FreehandSettingsFile.BetaSettingsKey), "the Beta text is left as it was");
+            Assert.AreEqual(betaOpen, FreehandSave.Load(FreehandSettingsFile.SettingsStore, "open-v1"));
+            Assert.IsNotNull(FreehandSave.Load(FreehandSettingsFile.SettingsStore, FreehandSettingsFile.SettingsKey), "the Release text is written");
+            yield return _m.Restart();
+            yield return _m.Open(R);
+            Assert.IsNotNull(BarItem("Options"), "the kept bookmark is in the Release text" + Shown());
+        }
+
+        private static byte[] Bytes(string text)
+        {
+            byte[] data = new byte[text.Length];
+            for (int i = 0; i < text.Length; i++) data[i] = (byte)text[i];
+            return data;
+        }
+
         [UnityTest]
         public IEnumerator Vr_Bookmark_StarAgainRemovesIt()
         {

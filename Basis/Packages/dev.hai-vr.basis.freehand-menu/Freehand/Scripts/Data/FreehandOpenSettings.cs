@@ -1,12 +1,13 @@
 // How the player opens the Freehand menu: four switches that are only in Basis' Settings (the "Freehand menu" tab, FreehandBasisSettingsTab), not in the Options of the menu itself.
-// Saved apart from the options (store "freehandmenu", key "open-v1"), so the text of the options stays as it was. The text is four characters, 0 or 1, in the order of the fields.
+// Saved apart from the options (store "freehandmenu", key "open-v2"), so the text of the options stays as it was. The text is four characters, 0 or 1, in the order of the fields.
+// "-v2" since the Release (2026-12-05): the Beta's "open-v1" is not read, every player starts from the defaults below (see Data/FreehandSettingsFile.cs).
 using System;
 
 namespace HVR.Freehand.Internal
 {
     internal sealed class FreehandOpenSettings
     {
-        internal const string Key = "open-v1";
+        internal const string Key = "open-v2";
 
         public bool LeftStick;               // Press left thumbstick to open Freehand menu (default OFF)
         public bool RightStick = true;       // Press right thumbstick to open Freehand menu (default ON)
