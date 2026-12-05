@@ -1,5 +1,6 @@
 MenuDots/Dot1 | p 0.2548 -0.5096 0.0425 | r 58.9 55.8 21.9 | s 0.0160 0.0160 0.7500
 MenuTexts/MenuText192 | p 0.1544 -0.2816 0.4098 | r 33.5 20.7 0.0 | s 0.1400 0.1400 0.7500 | c 0.793 0.793 0.793 1.000 | "This setting controls whether or not other\nusers can see your Freehand menu when you are\nusing it."
+MenuTexts/MenuText192/TMP SubMesh [MenuShadowLocal0 + MenuFontDynIcons Atlas] | p 0.1544 -0.2816 0.4098 | r 33.5 20.7 0.0 | s 0.1400 0.1400 0.7500
 MenuTexts/MenuText193 | p 0.1486 -0.3056 0.3943 | r 35.7 20.7 0.0 | s 0.2000 0.2000 0.7500 | c 0.793 0.793 0.793 1.000 | "<voffset=-0.14em></voffset> Yes"
 MenuTexts/MenuText193/TMP SubMesh [MenuShadowLocal0 + MenuFontDynIcons Atlas] | p 0.1486 -0.3056 0.3943 | r 35.7 20.7 0.0 | s 0.2000 0.2000 0.7500
 MenuTexts/MenuText194 | p 0.1448 -0.3203 0.3841 | r 37.1 20.7 0.0 | s 0.2000 0.2000 0.7500 | c 0.793 0.793 0.793 1.000 | "<voffset=-0.14em></voffset> Yes, except Avatar menu"

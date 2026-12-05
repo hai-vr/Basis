@@ -1,5 +1,6 @@
 MenuDots/Dot1 | p 0.2548 -0.5096 0.0425 | r 58.9 55.8 21.9 | s 0.0160 0.0160 0.7500
 MenuTexts/MenuText192 | p 0.1576 -0.2679 0.4181 | r 32.2 20.7 0.0 | s 0.1400 0.1400 0.7500 | c 0.793 0.793 0.793 1.000 | "User-created props, worlds, and avatars may\nnot always contain translations matching the\ncurrent UI language. This setting controls\nwhich language will be displayed, in the\norder of availability."
+MenuTexts/MenuText192/TMP SubMesh [MenuShadowLocal0 + MenuFontDynIcons Atlas] | p 0.1576 -0.2679 0.4181 | r 32.2 20.7 0.0 | s 0.1400 0.1400 0.7500
 MenuTexts/MenuText193 | p 0.1495 -0.3021 0.3966 | r 35.4 20.7 0.0 | s 0.2000 0.2000 0.7500 | c 0.793 0.793 0.793 1.000 | "<voffset=-0.14em></voffset> Current language, Prop default"
 MenuTexts/MenuText193/TMP SubMesh [MenuShadowLocal0 + MenuFontDynIcons Atlas] | p 0.1495 -0.3021 0.3966 | r 35.4 20.7 0.0 | s 0.2000 0.2000 0.7500
 MenuTexts/MenuText194 | p 0.1457 -0.3169 0.3865 | r 36.8 20.7 0.0 | s 0.2000 0.2000 0.7500 | c 0.793 0.793 0.793 1.000 | "<voffset=-0.14em></voffset> Current language, English, Prop default"
