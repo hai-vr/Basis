@@ -4,7 +4,7 @@ using static HVR.Freehand.Internal.FreehandSlots;
 
 namespace HVR.Freehand.Internal
 {
-    // The "Freehand menu": a radial hand menu for Basis (package dev.hai-vr.basis.hvr-freehand-menu). It started as the radial menu of prop-ai-grabik, with none of the grab functions.
+    // The "Freehand menu": a radial hand menu for Basis (package dev.hai-vr.basis.freehand-menu). It started as the radial menu of prop-ai-grabik, with none of the grab functions.
     // FreehandMenu (the MonoBehaviour on the prefab) holds the prefab references; this class wires the areas together (Awake makes them, Start sets them up, Tick and the render event run them); each area is a class of its own, in a folder by subject (UI/ with Input, Layout, Pages, View, Widgets; Avatar, Bookmarks, Props, Net, Data, State, Basis; see README.md):
     // FreehandMenuView (the Unity objects it is drawn with), FreehandHandState (per hand), FreehandPropRegistry (what the props registered), FreehandMenuSettings (the options).
     //

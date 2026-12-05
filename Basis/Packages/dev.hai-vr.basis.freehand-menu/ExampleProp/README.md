@@ -1,6 +1,6 @@
 # ExampleProp
 
-Living documentation: a small Cilbox prop that uses the Freehand menu package (`dev.hai-vr.basis.hvr-freehand-menu`, see its SHIM.md).
+Living documentation: a small Cilbox prop that uses the Freehand menu package (`dev.hai-vr.basis.freehand-menu`, see its SHIM.md).
 Drop `ExampleProp.prefab` in a scene and build it with the Basis prop build window. Read `FreehandExample.cs` (the MonoBehaviour: it creates the menu on Start); each menu feature is commented where it is used.
 The smiley is `FreehandExampleEmote.cs` and the chat is `FreehandExampleChat.cs`: plain classes owned by the MonoBehaviour (its menu listeners, keyboard callback and network messages forward to them).
 The menu texts are one JSON file per language in `Locale/`: `ExampleProp.en.json`, `.ja.json`, `.ko.json`, `.zh-Hans.json`, `.zh-Hant.json`, `.es.json`, `.es-MX.json`, `.de.json`, `.fr.json`, `.it.json`, `.pt.json`, `.nl.json`, `.ru.json`, `.ar.json`, `.ur.json`, `.hi.json`, `.bn.json` (all the languages of the menu) (the prefab hands them to the script).

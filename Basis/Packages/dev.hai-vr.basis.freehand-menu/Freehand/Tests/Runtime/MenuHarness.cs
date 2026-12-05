@@ -575,7 +575,7 @@ namespace HVR.Freehand.Tests
                 UnityEditor.PackageManager.PackageInfo info = UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(Golden).Assembly);
                 if (info != null) return Path.Combine(info.resolvedPath, "Freehand", "Tests", "Golden~");
 #endif
-                return Path.GetFullPath("Packages/dev.hai-vr.basis.hvr-freehand-menu/Freehand/Tests/Golden~");
+                return Path.GetFullPath("Packages/dev.hai-vr.basis.freehand-menu/Freehand/Tests/Golden~");
             }
         }
 
