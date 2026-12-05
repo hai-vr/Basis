@@ -525,7 +525,7 @@ namespace HVR.Freehand.Internal
             return false;
         }
 
-        // ---- the "Remove favourites" page (Favourites > Edit mode > Remove favourites): each favourite with a Remove button ----
+        // ---- the "Remove favourites" page (Favourites > Edit mode > Remove favourites): each favourite with a Remove button, in the order of the Favourites page ----
 
         internal int FavRemoveCount()
         {
@@ -534,7 +534,54 @@ namespace HVR.Freehand.Internal
 
         internal string FavRemoveLabel(int i)
         {
-            return _menu._favs._shCount == 0 ? _menu._translations.T(T_None) : _menu._favs._shTitle[i];
+            int index = RemoveIndex(i);
+            return _menu._favs._shCount == 0 || index < 0 ? _menu._translations.T(T_None) : _menu._favs._shTitle[index];
+        }
+
+        // The favourites of the page are in the order of the Favourites page, as the player arranged them (Change order and groups): the top level, and the members of a group
+        // where the group is. A favourite the arrangement does not have yet comes after them, in Basis' order. _removeOrder holds their Basis indexes; it is made again once per
+        // frame (and after a removal).
+        private int[] _removeOrder = new int[0];
+        private int _removeOrderFrame = -1;
+
+        // The Basis index of the favourite on row `row` of the page, -1 for none.
+        internal int RemoveIndex(int row)
+        {
+            int n = _menu._favs._shCount;
+            if (_removeOrderFrame != Time.frameCount || _removeOrder.Length < n)
+            {
+                if (_removeOrder.Length < _menu._favs._shKey.Length) _removeOrder = new int[_menu._favs._shKey.Length];
+                BuildRemoveOrder(n);
+                _removeOrderFrame = Time.frameCount;
+            }
+            return row >= 0 && row < n ? _removeOrder[row] : -1;
+        }
+
+        private void BuildRemoveOrder(int n)
+        {
+            FreehandAvatarOrganisation org = _menu._org;
+            int topBase = CollFavourites * OrgMax;
+            int k = 0;
+            for (int t = 0; t < org._topCount[CollFavourites] && k < n; t++)
+            {
+                int group = org._topGroup[topBase + t];
+                if (group < 0) k = AddRemoveRow(org._topKey[topBase + t], k);
+                else for (int m = 0; m < org._memberCount[group] && k < n; m++) k = AddRemoveRow(org._memberKey[group * MaxMem + m], k);
+            }
+            for (int i = 0; i < n && k < n; i++) if (!InRemoveOrder(i, k)) _removeOrder[k++] = i;
+        }
+
+        private int AddRemoveRow(string key, int k)
+        {
+            int index = _menu._favs.FavIndexOf(key);
+            if (index >= 0 && !InRemoveOrder(index, k)) _removeOrder[k++] = index;
+            return k;
+        }
+
+        private bool InRemoveOrder(int index, int k)
+        {
+            for (int j = 0; j < k; j++) if (_removeOrder[j] == index) return true;
+            return false;
         }
 
         internal string FavRemoveValue()
@@ -550,15 +597,17 @@ namespace HVR.Freehand.Internal
         // Remove: Basis takes the favourite out of its list; the page stays open with the others.
         internal bool ActivateFavRemove(int hand, int slot)
         {
-            if (slot < _menu._favs._shCount)
+            int index = RemoveIndex(slot);   // (the page is in the order of the Favourites page, not Basis')
+            if (index >= 0)
             {
                 try
                 {
-                    bool ok = FreehandSettingFavourites.Remove(slot);
-                    BasisDebug.Log("[FreehandMenu] favourite " + _menu._favs._shKey[slot] + (ok ? " removed" : " not removed"), BasisDebug.LogTag.Avatar);
+                    bool ok = FreehandSettingFavourites.Remove(index);
+                    BasisDebug.Log("[FreehandMenu] favourite " + _menu._favs._shKey[index] + (ok ? " removed" : " not removed"), BasisDebug.LogTag.Avatar);
                 }
                 catch (Exception e) { BasisDebug.Log("[FreehandMenu] The favourite could not be removed: " + e.Message, BasisDebug.LogTag.Avatar); }
                 _menu._favs.ReadShortcuts(true);
+                _removeOrderFrame = -1;   // (the order is made again for the favourites that are left)
                 _menu._org.AvatarRowsChanged();
                 _menu._layout.Layout(hand);
             }
