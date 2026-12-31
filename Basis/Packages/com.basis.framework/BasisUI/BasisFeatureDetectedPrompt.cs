@@ -29,10 +29,21 @@ namespace Basis.BasisUI
             });
         }
 
-        public static void ShowNotice(string title, string body, string handleKey, string buttonTitle, Action onClosed = null, bool forceShow = false)
+        /// <summary><paramref name="actionTitle"/> adds a second button. <paramref name="onAction"/> runs once the notice is gone, so that it can open a page.</summary>
+        public static void ShowNotice(string title, string body, string handleKey, string buttonTitle, Action onClosed = null, bool forceShow = false, string actionTitle = null, Action onAction = null)
         {
-            Open(title, body, handleKey, null, onClosed, forceShow, () => ShowNotice(title, body, handleKey, buttonTitle, null, true), (actionGroup, finish) =>
+            Open(title, body, handleKey, null, onClosed, forceShow, () => ShowNotice(title, body, handleKey, buttonTitle, null, true, actionTitle, onAction), (actionGroup, finish) =>
             {
+                if (!string.IsNullOrEmpty(actionTitle))
+                {
+                    PanelButton action = PanelButton.CreateNew(PanelButton.ButtonStyles.AcceptButton, actionGroup.TabButtonParent);
+                    action.Descriptor.SetTitle(actionTitle);
+                    action.OnClicked += () =>
+                    {
+                        finish(null);
+                        onAction?.Invoke();
+                    };
+                }
                 PanelButton ok = PanelButton.CreateNew(PanelButton.ButtonStyles.AcceptButton, actionGroup.TabButtonParent);
                 ok.Descriptor.SetTitle(buttonTitle);
                 ok.OnClicked += () => finish(null);
