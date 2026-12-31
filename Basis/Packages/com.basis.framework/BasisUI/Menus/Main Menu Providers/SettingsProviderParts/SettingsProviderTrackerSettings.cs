@@ -288,6 +288,8 @@ namespace Basis.BasisUI
             section.SetTitle(BasisLocalization.Get("trackerLinking.eyeFace"));
             int start = container.childCount;
 
+            SettingsProvider.EyeFaceNoticeBuilder?.Invoke(container);
+
             PanelElementDescriptor eyes = PanelElementDescriptor.CreateNew(PanelElementDescriptor.ElementStyles.Group, container);
             eyes.SetTitle(BasisLocalization.Get("trackerLinking.eyeFace.eyes"));
             PanelElementDescriptor face = PanelElementDescriptor.CreateNew(PanelElementDescriptor.ElementStyles.Group, container);

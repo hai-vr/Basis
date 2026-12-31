@@ -66,6 +66,8 @@ namespace Basis.BasisUI
         /// package registers a builder that populates the container.
         /// </summary>
         public static Action<RectTransform> EyeTrackingDebugBuilder;
+        /// A package adds its own settings and notices at the top of the Tracker Settings "Eye and face tracking" section.
+        public static Action<RectTransform> EyeFaceNoticeBuilder;
 
 
         /// <summary>
