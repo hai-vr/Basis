@@ -292,8 +292,10 @@ namespace Basis.BasisUI
 
             PanelElementDescriptor eyes = PanelElementDescriptor.CreateNew(PanelElementDescriptor.ElementStyles.Group, container);
             eyes.SetTitle(BasisLocalization.Get("trackerLinking.eyeFace.eyes"));
+            CreateTrackingReset(container, SettingsProvider.ResetEyeTracking, "trackerLinking.eyeFace.eyes.reset", "Switches eye tracking off. It turns on again when eye tracking data is received.");
             PanelElementDescriptor face = PanelElementDescriptor.CreateNew(PanelElementDescriptor.ElementStyles.Group, container);
             face.SetTitle(BasisLocalization.Get("trackerLinking.eyeFace.face"));
+            CreateTrackingReset(container, SettingsProvider.ResetFaceTracking, "trackerLinking.eyeFace.face.reset", "Switches face tracking off. It turns on again when face tracking data is received.");
             int shownEyes = -1;
             bool? shownFace = null;
             void ShowStatus()
@@ -327,6 +329,15 @@ namespace Basis.BasisUI
 
             PanelSectionToggleHelpers.FinalizeBoxedSectionFromIndex(section, container, start, false,
                 _ => PanelSectionToggleHelpers.RebuildSectionLayout(section, container));
+        }
+
+        private static void CreateTrackingReset(RectTransform parent, System.Action reset, string tooltipKey, string tooltip)
+        {
+            if (reset == null) return;
+            PanelButton button = PanelButton.CreateNew(parent);
+            button.Descriptor.SetTitle(BasisLocalization.TryGet("trackerLinking.eyeFace.reset", out string title) ? title : "Reset");
+            button.Descriptor.SetDescription(BasisLocalization.TryGet(tooltipKey, out string text) ? text : tooltip);
+            button.OnClicked += () => reset();
         }
 
         private static void CreateRenamedToggle(RectTransform parent, string key, string oldKey, BasisSettingsBinding<bool> binding)

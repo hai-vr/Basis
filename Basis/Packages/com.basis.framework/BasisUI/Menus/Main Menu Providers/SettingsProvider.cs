@@ -68,6 +68,9 @@ namespace Basis.BasisUI
         public static Action<RectTransform> EyeTrackingDebugBuilder;
         /// A package adds its own settings and notices at the top of the Tracker Settings "Eye and face tracking" section.
         public static Action<RectTransform> EyeFaceNoticeBuilder;
+        /// A package switches eye tracking or face tracking OFF, until its data is received again. No Reset button while there is none.
+        public static Action ResetEyeTracking;
+        public static Action ResetFaceTracking;
 
 
         /// <summary>
